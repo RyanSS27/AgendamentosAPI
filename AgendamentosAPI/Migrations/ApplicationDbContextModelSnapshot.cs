@@ -111,6 +111,10 @@ namespace AgendamentosAPI.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<TimeOnly>("WorkEndTime")
                         .HasColumnType("time without time zone");
 

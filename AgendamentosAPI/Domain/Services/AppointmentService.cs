@@ -32,9 +32,6 @@ public class AppointmentService(
     {
         if (startDate > endDate)
             throw new DomainException("A data de início não pode ser maior que a data de termino para a busca.");
-            
-        if (startDate < DateOnly.FromDateTime(DateTime.UtcNow)) 
-            throw new DomainException("As datas passadas para busca não podem ser datas já ultrapassadas.");
 
         if (duration.TotalMinutes < 10 || duration.TotalMinutes > MaxAppointmentDurationMinutes)
             throw new DomainException(
@@ -49,19 +46,26 @@ public class AppointmentService(
 
         if (provider.CalendarId is null)
             throw new DomainException("O Id do Calendário do prestador ainda não foi cadastrado.");
+
+        var providerToday = DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, provider.GetTimeZone()).DateTime);
+
+        if (startDate < providerToday) 
+            throw new DomainException("As datas passadas para busca não podem ser datas já ultrapassadas.");
         
         if (endDate.DayNumber - startDate.DayNumber > MaxSearchPeriodDays)
         {
             endDate = startDate.AddDays(MaxSearchPeriodDays);
         }
+
+        // Caso o turno seja noturno, GetShiftBoundsUtc já projeta o fim do último turno para o dia seguinte em UTC
+        var (searchRangeStartUtc, _) = provider.GetShiftBoundsUtc(startDate);
+        var (_, searchRangeEndUtc) = provider.GetShiftBoundsUtc(endDate);
         
         var busyPeriods = await calendarService.GetBusyPeriodsAsync(
             provider.CalendarId, 
-            new DateTimeOffset(startDate.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero), 
-            provider.IsOvernightShift ? 
-                    // Caso o turno seja noturno, a data de fim do limite recebe +1 dia para cobrir o último turno até o fim
-                    new DateTimeOffset(endDate.AddDays(1).ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero)
-                    : new DateTimeOffset(endDate.ToDateTime(provider.WorkEndTime), TimeSpan.Zero)); 
+            searchRangeStartUtc, 
+            searchRangeEndUtc); 
         
         var responseDays = new List<DailyFreeTime>(); 
         
@@ -70,10 +74,7 @@ public class AppointmentService(
             // Lista secundária que vai compor o nó do JSON "TimePeriods" de cada dia
             var freePeriodsOfDay = new List<TimePeriod>();
 
-            DateTimeOffset startPeriod = new DateTimeOffset(date.ToDateTime(provider.WorkStartTime), TimeSpan.Zero);
-            DateTimeOffset shiftEnd = provider.IsOvernightShift ?
-                new DateTimeOffset(date.AddDays(1).ToDateTime(provider.WorkEndTime), TimeSpan.Zero)
-                : new DateTimeOffset(date.ToDateTime(provider.WorkEndTime), TimeSpan.Zero);
+            var (startPeriod, shiftEnd) = provider.GetShiftBoundsUtc(date);
 
             var busyPeriodsOfTheDate = busyPeriods
                 .Where(p => p.Start < shiftEnd && p.End > startPeriod)
@@ -150,6 +151,9 @@ public class AppointmentService(
         switch (appointment.Status)
         {
             case AppointmentStatus.Scheduled:
+                if (!provider.IsWithinWorkingHours(appointment.Start, appointment.End))
+                    throw new DomainException("O horário informado está fora do expediente de atendimento do prestador.");
+
                 // Melhorar esse fluxo retornando de quem é o compromisso que vem gerando conflito: do cliente ou provider
                 var hasDbConflict = await appointmentRepository.HasConflictAsync(provider.Id, customer.Id, appointment.Start, appointment.End);
                 if (hasDbConflict)
