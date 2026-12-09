@@ -1,0 +1,388 @@
+ENTIDADES
+using AgendamentosAPI.Domain.Entities.Enums;
+using AgendamentosAPI.Domain.Exceptions;
+
+namespace AgendamentosAPI.Domain.Entities;
+
+public class Appointment
+{
+    private const int MinAppointmentDurationMinutes = 10;
+    private const int MaxAppointmentDurationMinutes = 90;
+
+    public Guid Id { get; private set; } = Guid.NewGuid();
+    public Guid ProviderId { get; private set; }
+    public Guid CustomerId { get; private set; }
+    public string? ExternalEventId { get; private set; } 
+    
+    public DateTimeOffset Start { get; private set; }
+    public DateTimeOffset End { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; } = DateTimeOffset.UtcNow;
+    
+    public string AppointmentTitle { get; private set; }
+    public AppointmentStatus Status { get; private set; } 
+    public string? Observations { get; private set; } 
+    
+    public Appointment(
+        Guid providerId,
+        Guid customerId,
+        DateTimeOffset start, 
+        DateTimeOffset end,
+        string appointmentTitle,
+        AppointmentStatus status = AppointmentStatus.Scheduled,
+        string? observations = null)
+    {
+        if (providerId == Guid.Empty)
+            throw new DomainException("Informe um identificador (ID) válido para o prestador de serviço.");
+
+        if (customerId == Guid.Empty)
+            throw new DomainException("Informe um identificador (ID) válido para o cliente.");
+        
+        if (string.IsNullOrWhiteSpace(appointmentTitle))
+            throw new DomainException("Preencha o título do agendamento com um texto descritivo.");
+
+        ValidateDatesAndStatus(start, end, status);
+        
+        AppointmentTitle = appointmentTitle;
+        ProviderId = providerId;
+        CustomerId = customerId;
+        Start = start;
+        End = end;
+        Observations = observations;
+        Status = status; 
+    }
+
+    protected Appointment() {}
+
+    private static void ValidateDatesAndStatus(DateTimeOffset start, DateTimeOffset end, AppointmentStatus status)
+    {
+        if (end <= start)
+            throw new DomainException("Certifique-se de que o horário de término seja posterior ao horário de início.");
+
+        TimeSpan duration = end - start;
+        
+        if (duration.TotalMinutes < MinAppointmentDurationMinutes || duration.TotalMinutes > MaxAppointmentDurationMinutes)
+            throw new DomainException($"Ajuste a duração da consulta para que tenha entre {MinAppointmentDurationMinutes} e {MaxAppointmentDurationMinutes} minutos.");
+        
+        if (duration.TotalMinutes % 5 != 0)
+            throw new DomainException("Ajuste a duração solicitada para que seja um múltiplo exato de 5 minutos (ex: 15, 20, 25).");
+
+        bool isPast = start < DateTimeOffset.UtcNow;
+        bool isFuture = start > DateTimeOffset.UtcNow;
+        
+        if (isPast && status == AppointmentStatus.Scheduled)
+            throw new DomainException("Para registrar um agendamento retroativo (no passado), defina o status como 'Completed' (Concluído) ou 'Canceled' (Cancelado).");
+        
+        if (isFuture && status == AppointmentStatus.Completed)
+            throw new DomainException("Para agendamentos futuros, utilize o status 'Scheduled' (Agendado). Não é permitido concluir consultas que ainda não ocorreram.");
+    }
+    
+    public void UpdateDetails(string appointmentTitle, string? observations)
+    {
+        if (Status == AppointmentStatus.Completed || Status == AppointmentStatus.Canceled)
+            throw new DomainException("Apenas agendamentos com status 'Scheduled' podem ser alterados. Crie um novo agendamento caso precise de novas informações.");
+
+        if (string.IsNullOrWhiteSpace(appointmentTitle))
+            throw new DomainException("O título do agendamento é necessário.");
+
+        AppointmentTitle = appointmentTitle;
+        Observations = observations;
+    }
+
+    public void Cancel()
+    {
+        if (Status == AppointmentStatus.Completed)
+            throw new DomainException("Este agendamento já foi realizado e não pode ser cancelado.");
+
+        Status = AppointmentStatus.Canceled;
+    }
+
+    public void Complete()
+    {
+        if (Status == AppointmentStatus.Canceled)
+            throw new DomainException("Este agendamento encontra-se cancelado. Para realizar um atendimento, crie um novo agendamento.");
+
+        Status = AppointmentStatus.Completed;
+    }
+
+    public void LinkExternalEvent(string externalId)
+    {
+        if (string.IsNullOrWhiteSpace(externalId))
+            throw new DomainException("Forneça um ID de evento externo válido para realizar a sincronização.");
+            
+        ExternalEventId = externalId;
+    }
+}
+
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using AgendamentosAPI.Domain.Exceptions;
+
+namespace AgendamentosAPI.Domain.Entities;
+
+public class Customer
+{
+    public Guid Id { get; private set; } = Guid.NewGuid();
+    public string Name { get; private set; }
+    public string Cpf { get; private set; }
+    
+    private readonly List<string> _phoneNumbers = [];
+    public IReadOnlyCollection<string> PhoneNumbers => _phoneNumbers?.AsReadOnly() ?? [];
+
+    public bool IsActive { get; private set; } = true;
+
+    public Customer(string name, string cpf, List<string>? phoneNumbers)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new DomainException("É necessário informar o nome do cliente.");
+        
+        var cleanCpf = ValidateCpf(cpf);
+        
+        if (phoneNumbers is null || !phoneNumbers.Any())
+            throw new DomainException("O cliente deve ter no mínimo 1 número de contato.");
+        
+        var uniquePhones = phoneNumbers
+            .Select(ValidatePhoneNumber)
+            .Distinct()
+            .ToList();
+
+        Name = name;
+        Cpf = cleanCpf;
+        _phoneNumbers = uniquePhones;
+    }
+    
+    protected Customer() {}
+    
+    public void UpdateDetails(string name, string cpf, List<string> phoneNumbers)
+    {
+        ChangeName(name);
+
+        var cleanCpf = ValidateCpf(cpf);
+        if (Cpf != cleanCpf)
+            CorrectCpf(cpf);
+
+        if (phoneNumbers is null || !phoneNumbers.Any())
+            throw new DomainException("O cliente deve ter no mínimo 1 número de contato.");
+
+        var uniquePhones = phoneNumbers
+            .Select(ValidatePhoneNumber)
+            .Distinct()
+            .ToList();
+        
+        _phoneNumbers.Clear();
+        _phoneNumbers.AddRange(uniquePhones);
+    }
+    
+    public void ChangeName(string newName)
+    {
+        if (string.IsNullOrWhiteSpace(newName))
+            throw new DomainException("O novo nome não pode ser vazio.");
+            
+        Name = newName;
+    }
+
+    public void AddPhoneNumber(string phoneNumber)
+    {
+        var cleanPhone = ValidatePhoneNumber(phoneNumber);
+        
+        if (!_phoneNumbers.Contains(cleanPhone))
+            _phoneNumbers.Add(cleanPhone);
+    }
+
+    public void RemovePhoneNumber(string phoneNumber)
+    {
+        if (_phoneNumbers.Count == 1)
+            throw new DomainException("O cliente deve conter ao menos um telefone de contato. Não é possível remover o último.");
+        
+        if (string.IsNullOrWhiteSpace(phoneNumber))
+            throw new DomainException("O número de telefone deve ser válido para remoção.");
+
+        var cleanPhone = Regex.Replace(phoneNumber, @"\D", "");
+
+        if (!_phoneNumbers.Contains(cleanPhone))
+            throw new DomainException("Este número não pertence ao cliente.");
+
+        _phoneNumbers.Remove(cleanPhone);
+    }
+    
+    public void ChangePhoneNumber(string oldNumber, string newNumber)
+    {
+        if (string.IsNullOrWhiteSpace(oldNumber) || string.IsNullOrWhiteSpace(newNumber))
+            throw new DomainException("Tanto o número antigo quanto o novo devem ser informados.");
+
+        var cleanOld = Regex.Replace(oldNumber, @"\D", "");
+        var cleanNew = ValidatePhoneNumber(newNumber);
+
+        if (!_phoneNumbers.Contains(cleanOld))
+            throw new DomainException("O número antigo não pertence a este cliente.");
+
+        if (_phoneNumbers.Contains(cleanNew))
+            throw new DomainException("O novo número já está cadastrado para este cliente.");
+        
+        _phoneNumbers.Remove(cleanOld);
+        _phoneNumbers.Add(cleanNew);
+    }
+    
+    public void InactiveAccount()
+    {
+        IsActive = false;
+    }
+
+    public void ActiveAccount()
+    {
+        IsActive = true;
+    }
+
+    private static string ValidateCpf(string cpf)
+    {
+        if (string.IsNullOrWhiteSpace(cpf))
+            throw new DomainException("O CPF é obrigatório.");
+
+        var cleanCpf = Regex.Replace(cpf, @"\D", "");
+        
+        if (cleanCpf.Length != 11)
+            throw new DomainException("O CPF deve seguir o formato de 11 dígitos numéricos.");
+
+        return cleanCpf;
+    }
+
+    private static string ValidatePhoneNumber(string phoneNumber)
+    {
+        if (string.IsNullOrWhiteSpace(phoneNumber))
+            throw new DomainException("O número de telefone não pode ser vazio.");
+            
+        var cleanPhone = Regex.Replace(phoneNumber, @"\D", "");
+        
+        if (cleanPhone.Length < 10 || cleanPhone.Length > 11)
+             throw new DomainException("O formato do telefone é inválido (deve conter o DDD e o número).");
+
+        return cleanPhone;
+    }
+    
+    public void CorrectCpf(string correctCpf)
+    {
+        Cpf = ValidateCpf(correctCpf);
+    }
+}
+
+using System.Text.RegularExpressions;
+using AgendamentosAPI.Domain.Exceptions;
+
+namespace AgendamentosAPI.Domain.Entities;
+
+public class ServiceProvider
+{
+    public Guid Id { get; private set; } = Guid.NewGuid();
+    public string Name { get; private set; }
+    public string Cpf { get; private set; }
+    public string? Email { get; private set; }
+    public string? CalendarId { get; private set; }
+    
+    public TimeOnly WorkStartTime { get; private set; }
+    public TimeOnly WorkEndTime { get; private set; }
+    
+    public bool IsOvernightShift => WorkEndTime < WorkStartTime;
+
+    public bool IsActive { get; private set; } = true;
+
+    public ServiceProvider(
+        string name, 
+        string cpf,
+        string? email, 
+        TimeOnly workStartTime, 
+        TimeOnly workEndTime, 
+        string? calendarId = null)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new DomainException("É necessário informar o nome do prestador.");
+        
+        Cpf = ValidateCpf(cpf);
+        ValidateWorkSchedule(workStartTime, workEndTime);
+
+        Name = name;
+        Email = email;
+        WorkStartTime = workStartTime;
+        WorkEndTime = workEndTime;
+        CalendarId = calendarId;
+    }
+
+    protected ServiceProvider() {}
+    
+    private static string ValidateCpf(string cpf)
+    {
+        if (string.IsNullOrWhiteSpace(cpf))
+            throw new DomainException("O CPF é obrigatório.");
+
+        var cleanCpf = Regex.Replace(cpf, @"\D", "");
+        
+        if (cleanCpf.Length != 11)
+            throw new DomainException("O CPF deve seguir o formato de 11 dígitos numéricos.");
+
+        return cleanCpf;
+    }
+
+    private static void ValidateWorkSchedule(TimeOnly workStartTime, TimeOnly workEndTime)
+    {
+        if (workStartTime == workEndTime)
+            throw new DomainException("O horário de inicio e termino de expediente não podem ser iguais.");
+    }
+
+    public void ChangeName(string newName)
+    {
+        if (string.IsNullOrWhiteSpace(newName))
+            throw new DomainException("O novo nome não pode ser vazio.");
+            
+        Name = newName;
+    }
+    
+    public void ChangeEmail(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+            throw new DomainException("O novo Email não pode ser vazio.");
+            
+        Email = email;
+    }
+
+    public void ChangeCalendarId(string calendarId)
+    {
+        if (string.IsNullOrWhiteSpace(calendarId))
+            throw new DomainException("O novo Id da agenda não pode ser vazio.");
+
+        CalendarId = calendarId;
+    }
+
+    public void InactiveAccount()
+    {
+        IsActive = false;
+    }
+
+    public void ActiveAccount()
+    {
+        IsActive = true;
+    }
+
+    public void UpdateDetails(string name, string cpf, string email, string? calendarId, TimeOnly newStart, TimeOnly newEnd)
+    {
+        ChangeName(name);
+        
+        if (Cpf != cpf)
+            CorrectCpf(cpf);
+
+        CalendarId = calendarId;
+        
+        ChangeEmail(email);
+        UpdateWorkSchedule(newStart, newEnd);
+    }
+
+    private void UpdateWorkSchedule(TimeOnly newStart, TimeOnly newEnd)
+    {
+        ValidateWorkSchedule(newStart, newEnd);
+        WorkStartTime = newStart;
+        WorkEndTime = newEnd;
+    }
+    
+    public void CorrectCpf(string correctCpf)
+    {
+        Cpf = ValidateCpf(correctCpf);
+    }
+}

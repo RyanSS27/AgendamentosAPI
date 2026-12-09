@@ -1,0 +1,120 @@
+CONTROLLERS
+
+[ApiController]
+[Route("api/service-provider")]
+public class ServiceProviderController(IServiceProviderService serviceProviderService) : ControllerBase
+{
+    [HttpPost]
+    public async Task<IActionResult> AddServiceProver(ServiceProviderInputDto input)
+    {
+        var provider = await serviceProviderService.AddServiceProviderAsync(input);
+        
+        return CreatedAtAction(nameof(GetServiceProvider), new { id = provider.Id }, provider);
+    }
+    
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> GetServiceProvider(Guid id)
+    {
+        return Ok(await serviceProviderService.GetServiceProviderByIdAsync(id));
+    }
+
+    [HttpPut("{id:guid}")]
+    public async Task<IActionResult> UpdateServiceProvider(Guid id, ServiceProviderInputDto input)
+    {
+        return Ok(await serviceProviderService.UpdateServiceProviderAsync(id, input));
+    }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> DeleteServiceProvider(Guid id)
+    {
+        await serviceProviderService.DeleteServiceProviderAsync(id);
+        return NoContent();
+    }
+
+    [HttpGet("list/{limit:int}")]
+    public async Task<IActionResult> ListCustomers(int? limit)
+    {
+        return Ok(await serviceProviderService.ListServiceProvidersAsync(limit));
+    }
+}
+
+using AgendamentosAPI.Domain.Ports;
+using AgendamentosAPI.Domain.Ports.ServicePorts;
+using AgendamentosAPI.Domain.Services;
+using AgendamentosAPI.Dtos;
+using AgendamentosAPI.Dtos.Customer;
+using Microsoft.AspNetCore.Mvc;
+
+namespace AgendamentosAPI.Adapters.Controllers;
+
+[ApiController]
+[Route("/customers")]
+public class CustomerController(ICustomerService customerService) : ControllerBase
+{
+    [HttpPost]
+    public async Task<IActionResult> AddCustomer(CustomerInputDto input)
+    {
+        var customer = await customerService.AddCustomerAsync(input);
+        
+        return CreatedAtAction(nameof(GetCustomerById), new { id = customer.Id }, customer);
+    }
+
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> GetCustomerById(Guid id)
+    {
+        return Ok(await customerService.GetCustomerByIdAsync(id)); 
+    }
+
+    [HttpPut("{id:guid}")]
+    public async Task<IActionResult> UpdateCustomer(Guid id, CustomerInputDto input)
+    {
+        return Ok(await customerService.UpdateCustomerAsync(id, input)); 
+    }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> DeleteCustomer(Guid id)
+    {
+        await customerService.DeleteCustomerAsync(id);
+        
+        return NoContent(); 
+    }
+
+    [HttpGet("list/{limit:int}")]
+    public async Task<IActionResult> ListCustomers(int? limit)
+    {
+        return Ok(await customerService.ListCustomersAsync(limit));
+    }
+}
+
+[ApiController]
+[Route("/appointment")]
+public class AppointmentController(IAppointmentService appointmentService) : ControllerBase
+{
+    [HttpGet("{providerId:Guid}")]
+    public async Task<IActionResult> GetFreePeriodsSlots(Guid providerId, DateOnly start, DateOnly end, TimeSpan duration)
+    {
+        return Ok(await appointmentService.GetFreePeriodsSlotsAsync(providerId, start, end, duration));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Search([FromQuery] SearchAppointmentsRequest request)
+    {
+        var filter = new AppointmentFilter(
+            ProviderId: request.ProviderId,
+            CustomerId: request.CustomerId,
+            Status: request.Status,
+            PeriodStart: request.PeriodStart,
+            PeriodEnd: request.PeriodEnd,
+            Page: request.Page,
+            PageSize: request.PageSize
+        );
+
+        return Ok(await appointmentService.SearchAppointmentAsync(filter));
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CreateEvent(AppointmentInputDto input)
+    {
+        return Ok(await appointmentService.CreateEventAsync(input));
+    }
+}

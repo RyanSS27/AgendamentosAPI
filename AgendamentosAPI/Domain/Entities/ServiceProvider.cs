@@ -13,6 +13,7 @@ public class ServiceProvider
     
     public TimeOnly WorkStartTime { get; private set; }
     public TimeOnly WorkEndTime { get; private set; }
+    public string TimeZoneId { get; private set; } = "America/Sao_Paulo";
     
     public bool IsOvernightShift => WorkEndTime < WorkStartTime;
 
@@ -24,19 +25,22 @@ public class ServiceProvider
         string? email, 
         TimeOnly workStartTime, 
         TimeOnly workEndTime, 
-        string? calendarId = null)
+        string? calendarId = null,
+        string timeZoneId = "America/Sao_Paulo")
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new DomainException("É necessário informar o nome do prestador.");
         
         Cpf = ValidateCpf(cpf);
         ValidateWorkSchedule(workStartTime, workEndTime);
+        ValidateTimeZone(timeZoneId);
 
         Name = name;
         Email = email;
         WorkStartTime = workStartTime;
         WorkEndTime = workEndTime;
         CalendarId = calendarId;
+        TimeZoneId = timeZoneId;
     }
 
     protected ServiceProvider() {}
@@ -58,6 +62,42 @@ public class ServiceProvider
     {
         if (workStartTime == workEndTime)
             throw new DomainException("O horário de inicio e termino de expediente não podem ser iguais.");
+    }
+
+    private static void ValidateTimeZone(string timeZoneId)
+    {
+        if (string.IsNullOrWhiteSpace(timeZoneId) || !TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out _))
+            throw new DomainException($"O fuso horário '{timeZoneId}' é inválido.");
+    }
+
+    public TimeZoneInfo GetTimeZone() => TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);
+
+    public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) GetShiftBoundsUtc(DateOnly date)
+    {
+        var timeZone = GetTimeZone();
+        var localStart = date.ToDateTime(WorkStartTime);
+        var endDate = IsOvernightShift ? date.AddDays(1) : date;
+        var localEnd = endDate.ToDateTime(WorkEndTime);
+
+        var startUtc = new DateTimeOffset(localStart, timeZone.GetUtcOffset(localStart)).ToUniversalTime();
+        var endUtc = new DateTimeOffset(localEnd, timeZone.GetUtcOffset(localEnd)).ToUniversalTime();
+
+        return (startUtc, endUtc);
+    }
+
+    public bool IsWithinWorkingHours(DateTimeOffset appointmentStartUtc, DateTimeOffset appointmentEndUtc)
+    {
+        var timeZone = GetTimeZone();
+        var localApptStart = TimeZoneInfo.ConvertTime(appointmentStartUtc, timeZone);
+        var localStartDate = DateOnly.FromDateTime(localApptStart.DateTime);
+
+        var shiftDate = IsOvernightShift && TimeOnly.FromDateTime(localApptStart.DateTime) < WorkEndTime
+            ? localStartDate.AddDays(-1)
+            : localStartDate;
+
+        var (shiftStartUtc, shiftEndUtc) = GetShiftBoundsUtc(shiftDate);
+
+        return appointmentStartUtc >= shiftStartUtc && appointmentEndUtc <= shiftEndUtc;
     }
 
     public void ChangeName(string newName)
@@ -84,6 +124,12 @@ public class ServiceProvider
         CalendarId = calendarId;
     }
 
+    public void ChangeTimeZone(string timeZoneId)
+    {
+        ValidateTimeZone(timeZoneId);
+        TimeZoneId = timeZoneId;
+    }
+
     public void InactiveAccount()
     {
         IsActive = false;
@@ -94,7 +140,7 @@ public class ServiceProvider
         IsActive = true;
     }
 
-    public void UpdateDetails(string name, string cpf, string email, string? calendarId, TimeOnly newStart, TimeOnly newEnd)
+    public void UpdateDetails(string name, string cpf, string email, string? calendarId, TimeOnly newStart, TimeOnly newEnd, string? timeZoneId = null)
     {
         ChangeName(name);
         
@@ -105,6 +151,9 @@ public class ServiceProvider
         
         ChangeEmail(email);
         UpdateWorkSchedule(newStart, newEnd);
+
+        if (!string.IsNullOrWhiteSpace(timeZoneId))
+            ChangeTimeZone(timeZoneId);
     }
 
     private void UpdateWorkSchedule(TimeOnly newStart, TimeOnly newEnd)

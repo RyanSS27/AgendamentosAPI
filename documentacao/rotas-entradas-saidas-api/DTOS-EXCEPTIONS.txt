@@ -1,0 +1,199 @@
+public record AppointmentInputDto(
+    [Required(ErrorMessage = "O Id do prestador de serviço é necessário.")]
+    Guid ProviderId,
+
+    [Required(ErrorMessage = "O Id do cliente é necessário.")]
+    Guid CustomerId,
+
+    [Required(ErrorMessage = "Informe a data e o horário de início do agendamento.")]
+    DateTimeOffset Start,
+
+    [Required(ErrorMessage = "Informe a data e o horário de término do agendamento.")]
+    DateTimeOffset End,
+
+    [Required(ErrorMessage = "Forneça um título descritivo para o agendamento (ex: 'Consulta de Rotina').")]
+    [StringLength(100, MinimumLength = 3, ErrorMessage = "O título deve conter entre 3 e 100 caracteres.")]
+    [RegularExpression(@"^[a-zA-Z0-9\sÀ-ÿ,.\-'\(\)]+$", ErrorMessage = "Utilize apenas letras, números, espaços e pontuações comuns no título.")]
+    string Title,
+
+    [EnumDataType(typeof(AppointmentStatus), ErrorMessage = "Selecione um status válido (ex: 'Scheduled' (ou 0) para Agendado, Completed (ou 1) para Concluído, 'Canceled' (ou 2) para Cancelado).")]
+    AppointmentStatus Status = AppointmentStatus.Scheduled,
+
+    [StringLength(500, ErrorMessage = "O texto das observações excedeu o limite máximo de 500 caracteres. Por favor, resuma as informações.")]
+    [RegularExpression(@"^[a-zA-Z0-9\sÀ-ÿ,.\-'\(\)\n\r]*$", ErrorMessage = "Utilize apenas texto padrão nas observações, sem caracteres especiais ou códigos HTML/JS.")]
+    string? Observations = null
+);
+
+public record AppointmentOutDto(
+    Guid Id,
+    Guid ProviderId,
+    Guid CustomerId,
+    DateTimeOffset Start,
+    DateTimeOffset End,
+    string Title,
+    string Status, 
+    string? Observations,
+    string? ExternalEventId
+)
+{
+    public static AppointmentOutDto FromEntity(Appointment appointment)
+    {
+        return new AppointmentOutDto(
+            appointment.Id,
+            appointment.ProviderId,
+            appointment.CustomerId,
+            appointment.Start,
+            appointment.End,
+            appointment.AppointmentTitle,
+            appointment.Status.ToString(), 
+            appointment.Observations,
+            appointment.ExternalEventId
+        );
+    }
+}
+
+public record AppointmentUpdateDto(
+    [Required(ErrorMessage = "Forneça um título descritivo para o agendamento (ex: 'Consulta de Rotina').")]
+    [StringLength(100, MinimumLength = 3, ErrorMessage = "O título deve conter entre 3 e 100 caracteres.")]
+    [RegularExpression(@"^[a-zA-Z0-9\sÀ-ÿ,.\-'\(\)]+$", ErrorMessage = "Utilize apenas letras, números, espaços e pontuações comuns no título.")]
+    string Title,
+
+    [StringLength(500, ErrorMessage = "O texto das observações excedeu o limite máximo de 500 caracteres. Por favor, resuma as informações.")]
+    [RegularExpression(@"^[a-zA-Z0-9\sÀ-ÿ,.\-'\(\)\n\r]*$", ErrorMessage = "Utilize apenas texto padrão nas observações, sem caracteres especiais ou códigos HTML/JS.")]
+    string? Observations = null
+);
+
+public record DailyFreeTime(DateOnly Date, IReadOnlyCollection<TimePeriod> TimePeriods);
+
+public record FreeSlotsResponse(IReadOnlyCollection<DailyFreeTime> Days);
+
+public record PagedResult<T>(
+    IEnumerable<T> Items,
+    int TotalCount,
+    int Page,
+    int PageSize
+);
+
+public record TimeSlot(DateTimeOffset Start, DateTimeOffset End);
+
+public record CustomerInputDto(
+    [Required(ErrorMessage = "O nome é obrigatório.")]
+    [StringLength(100, MinimumLength = 3, ErrorMessage = "O nome deve ter entre 3 e 100 caracteres.")]
+    string Name,
+
+    [Required(ErrorMessage = "O CPF é obrigatório.")]
+    [RegularExpression(@"^\d{11}$|^\d{3}\.\d{3}\.\d{3}-\d{2}$", ErrorMessage = "O CPF deve conter 11 dígitos numéricos ou o formato 000.000.000-00.")]
+    string Cpf,
+
+    [Required(ErrorMessage = "A lista de telefones é obrigatória.")]
+    [MinLength(1, ErrorMessage = "O cliente deve ter no mínimo 1 número de contato.")]
+    List<string> PhoneNumbers 
+);
+
+public record CustomerOutDto(
+    Guid Id, 
+    string Name, 
+    string Cpf, 
+    IReadOnlyCollection<string> PhoneNumbers, 
+    bool IsActive
+);
+
+
+public record CustomerSummaryOutDto(Guid Id, string Name, string Cpf, bool IsActive);   
+public record ServiceProviderInputDto(
+    [Required(ErrorMessage = "O nome é obrigatório.")]
+    [StringLength(100, MinimumLength = 3, ErrorMessage = "O nome deve ter entre 3 e 100 caracteres.")]
+    string Name,
+
+    [Required(ErrorMessage = "O CPF é obrigatório.")]
+    [RegularExpression(@"^\d{11}$|^\d{3}\.\d{3}\.\d{3}-\d{2}$", ErrorMessage = "O CPF deve conter 11 dígitos numéricos ou o formato 000.000.000-00.")]
+    string Cpf,
+
+    [Required(ErrorMessage = "O e-mail é obrigatório.")]
+    [EmailAddress(ErrorMessage = "O formato do e-mail é inválido.")]
+    string Email,
+
+    string? CalendarId,
+
+    [Required(ErrorMessage = "O horário de início do expediente é obrigatório.")]
+    TimeOnly WorkStartTime,
+
+    [Required(ErrorMessage = "O horário de término do expediente é obrigatório.")]
+    TimeOnly WorkEndTime
+);
+
+public record ServiceProviderOutDto(
+    Guid Id,
+    string Name,
+    string Cpf,
+    string? Email,
+    string? CalendarId,
+    TimeOnly WorkStartTime,
+    TimeOnly WorkEndTime,
+    bool IsOvernightShift,
+    bool IsActive
+    );
+
+public record ProviderSummaryOutDto(Guid Id, string Name, bool IsActive);
+
+public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
+{
+    public async ValueTask<bool> TryHandleAsync(
+        HttpContext httpContext,
+        Exception exception,
+        CancellationToken cancellationToken)
+    {
+        var traceId = Activity.Current?.Id ?? httpContext.TraceIdentifier;
+
+        // Loga erros críticos com o traceId para rastreabilidade, mas não expõe ao cliente
+        if (exception is not (NotFoundException or DomainException or BadHttpRequestException))
+        {
+            logger.LogError(exception, "Erro não tratado capturado. TraceId: {TraceId}", traceId);
+        }
+
+        var (statusCode, title, detail) = exception switch
+        {
+            NotFoundException ex => (
+                StatusCodes.Status404NotFound,
+                "Recurso não encontrado",
+                ex.Message
+            ),
+            DomainException ex => (
+                StatusCodes.Status400BadRequest,
+                "Regra de negócio violada",
+                ex.Message
+            ),
+            BadHttpRequestException => (
+                StatusCodes.Status400BadRequest,
+                "Requisição malformada",
+                "O corpo da requisição contém JSON inválido ou datas fora do padrão ISO 8601 (ex: 2026-11-13T14:30:00-03:00)."
+            ),
+            DbUpdateConcurrencyException => (
+                StatusCodes.Status409Conflict,
+                "Conflito de concorrência",
+                "O registro foi alterado ou removido por outro processo simultaneamente. Recarregue os dados e tente novamente."
+            ),
+            _ => (
+                StatusCodes.Status500InternalServerError,
+                "Erro interno do servidor",
+                "Ocorreu um erro inesperado. Informe o código de rastreamento (traceId) ao suporte."
+            )
+        };
+
+        httpContext.Response.StatusCode = statusCode;
+
+        var problemDetails = new ProblemDetails
+        {
+            Status = statusCode,
+            Title = title,
+            Detail = detail,
+            Instance = httpContext.Request.Path,
+            Extensions =
+            {
+                ["traceId"] = traceId
+            }
+        };
+
+        await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
+
+        return true;

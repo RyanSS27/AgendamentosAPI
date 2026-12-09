@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AgendamentosAPI.Domain.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -5,52 +6,66 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AgendamentosAPI.Adapters.Infrastructure;
 
-public class GlobalExceptionHandler : IExceptionHandler
+public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
         Exception exception,
         CancellationToken cancellationToken)
     {
-        // Mapeamento da Exceção -> Status Code HTTP e Mensagem
+        var traceId = Activity.Current?.Id ?? httpContext.TraceIdentifier;
+
+        // Loga erros críticos com o traceId para rastreabilidade, mas não expõe ao cliente
+        if (exception is not (NotFoundException or DomainException or BadHttpRequestException))
+        {
+            logger.LogError(exception, "Erro não tratado capturado. TraceId: {TraceId}", traceId);
+        }
+
         var (statusCode, title, detail) = exception switch
         {
             NotFoundException ex => (
-                StatusCodes.Status404NotFound, 
-                "Recurso não encontrado", 
+                StatusCodes.Status404NotFound,
+                "Recurso não encontrado",
                 ex.Message
             ),
             DomainException ex => (
-                StatusCodes.Status400BadRequest, 
-                "Regra de negócio violada", 
+                StatusCodes.Status400BadRequest,
+                "Regra de negócio violada",
                 ex.Message
             ),
+            BadHttpRequestException => (
+                StatusCodes.Status400BadRequest,
+                "Requisição malformada",
+                "O corpo da requisição contém JSON inválido ou datas fora do padrão ISO 8601 (ex: 2026-11-13T14:30:00-03:00)."
+            ),
             DbUpdateConcurrencyException => (
-                StatusCodes.Status409Conflict, 
-                "Registro não existente", 
-                "O registro foi removido por outro processo ou não existia previamente no banco de dados."
+                StatusCodes.Status409Conflict,
+                "Conflito de concorrência",
+                "O registro foi alterado ou removido por outro processo simultaneamente. Recarregue os dados e tente novamente."
             ),
             _ => (
-                StatusCodes.Status500InternalServerError, 
-                "Erro interno do servidor", 
-                "Ocorreu um erro inesperado. Entre em contato com o suporte."
+                StatusCodes.Status500InternalServerError,
+                "Erro interno do servidor",
+                "Ocorreu um erro inesperado. Informe o código de rastreamento (traceId) ao suporte."
             )
         };
 
         httpContext.Response.StatusCode = statusCode;
 
-        // Padronização de resposta HTTP RFC 7807 (Problem Details)
         var problemDetails = new ProblemDetails
         {
             Status = statusCode,
             Title = title,
             Detail = detail,
-            Instance = httpContext.Request.Path
+            Instance = httpContext.Request.Path,
+            Extensions =
+            {
+                ["traceId"] = traceId
+            }
         };
 
         await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
 
-        // Retorna true para sinalizar ao .NET que a exceção foi capturada e tratada
-        return true; 
+        return true;
     }
 }

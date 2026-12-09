@@ -50,14 +50,21 @@ public class AppointmentRepository(ApplicationDbContext context) : IAppointmentR
             query = query.Where(a => a.Status == filter.Status.Value);
 
         if (filter.PeriodStart.HasValue)
-            query = query.Where(a => a.Start >= filter.PeriodStart.Value);
+        {
+            var utcPeriodStart = filter.PeriodStart.Value.ToUniversalTime();
+            query = query.Where(a => a.Start >= utcPeriodStart);
+        }
 
         if (filter.PeriodEnd.HasValue)
-            query = query.Where(a => a.Start <= filter.PeriodEnd.Value);
+        {
+            var utcPeriodEnd = filter.PeriodEnd.Value.ToUniversalTime();
+            query = query.Where(a => a.Start <= utcPeriodEnd);
+        }
         
         var totalCount = await query.CountAsync();
         
         var items = await query
+            .OrderBy(a => a.Start)
             .Skip((filter.Page - 1) * filter.PageSize) // tira 1 para começar do zero
             .Take(filter.PageSize)
             .ToListAsync();
@@ -68,14 +75,18 @@ public class AppointmentRepository(ApplicationDbContext context) : IAppointmentR
 
     public async Task<bool> HasConflictAsync(Guid providerId, Guid customerId, DateTimeOffset start, DateTimeOffset end)
     {
+        var utcStart = start.ToUniversalTime();
+        var utcEnd = end.ToUniversalTime();
+
         return await context.Appointments
             .AnyAsync(a => 
                 (a.ProviderId == providerId || a.CustomerId == customerId) &&
                 a.Status == AppointmentStatus.Scheduled && 
-                a.Start < end && 
-                a.End > start);
+                a.Start < utcEnd && 
+                a.End > utcStart);
     }
 
+    // Apenas para testes:
     public async Task DeleteAppointmentAsync(Appointment appointment)
     {
         context.Appointments.Remove(appointment);
