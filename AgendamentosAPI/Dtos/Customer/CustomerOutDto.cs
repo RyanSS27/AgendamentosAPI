@@ -7,3 +7,4 @@ public record CustomerOutDto(
     IReadOnlyCollection<string> PhoneNumbers, 
     bool IsActive
 );
+
