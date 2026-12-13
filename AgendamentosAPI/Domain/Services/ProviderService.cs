@@ -1,24 +1,27 @@
+using AgendamentosAPI.Domain.Entities;
 using AgendamentosAPI.Domain.Exceptions;
 using AgendamentosAPI.Domain.Ports;
 using AgendamentosAPI.Domain.Ports.ServicePorts;
 using AgendamentosAPI.Dtos.ServiceProvider;
-using ServiceProvider = AgendamentosAPI.Domain.Entities.ServiceProvider;
 
 namespace AgendamentosAPI.Domain.Services;
-
-public class ProviderService(IServiceProviderRepository repository) : IProviderService
+public class ProviderService(IProviderRepository repository) : IProviderService
 {
     private readonly int _limitPerRequest = 25;
 
-    public async Task<ProviderOutDto> AddProviderAsync(ProviderInputDto input)
+    public async Task<ProviderOutDto> AddProviderAsync(ProviderInpDto input)
     {
-        var provider = new ServiceProvider(
+        if (input.WorkStartTime is null || input.WorkEndTime is null)
+            throw new DomainException("Os horários de início e término do expediente são obrigatórios.");
+
+        var provider = new Provider(
             input.Name,
             input.Cpf,
             input.Email,
-            input.WorkStartTime!.Value,
-            input.WorkEndTime!.Value,
-            input.CalendarId
+            input.WorkStartTime.Value,
+            input.WorkEndTime.Value,
+            input.CalendarId,
+            input.TimeZoneId
         );
 
         await repository.AddProviderAsync(provider);
@@ -34,8 +37,11 @@ public class ProviderService(IServiceProviderRepository repository) : IProviderS
         return ProviderOutDto.FromEntity(provider);
     }
 
-    public async Task<ProviderOutDto> UpdateProviderAsync(Guid id, ProviderInputDto input)
+    public async Task<ProviderOutDto> UpdateProviderAsync(Guid id, ProviderInpDto input)
     {
+        if (input.WorkStartTime is null || input.WorkEndTime is null)
+            throw new DomainException("Os horários de início e término do expediente são obrigatórios.");
+
         var provider = await repository.GetProviderByIdAsync(id);
         if (provider is null)
             throw new NotFoundException($"Prestador de serviço de id '{id}' não encontrado.");
@@ -45,8 +51,9 @@ public class ProviderService(IServiceProviderRepository repository) : IProviderS
             input.Cpf,
             input.Email,
             input.CalendarId,
-            input.WorkStartTime!.Value,
-            input.WorkEndTime!.Value
+            input.WorkStartTime.Value,
+            input.WorkEndTime.Value,
+            input.TimeZoneId
         );
 
         await repository.UpdateProviderAsync(provider);

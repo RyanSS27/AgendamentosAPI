@@ -1,26 +1,26 @@
+using AgendamentosAPI.Domain.Entities;
 using AgendamentosAPI.Domain.Ports;
 using AgendamentosAPI.Dtos.ServiceProvider;
 using Microsoft.EntityFrameworkCore;
-using ServiceProvider = AgendamentosAPI.Domain.Entities.ServiceProvider;
 
 namespace AgendamentosAPI.Adapters.Infrastructure.Repositories;
 
-public class ProviderRepository(ApplicationDbContext context) : IServiceProviderRepository
+public class ProviderRepository(ApplicationDbContext context) : IProviderRepository
 {
-    public async Task AddProviderAsync(ServiceProvider serviceProvider)
+    public async Task AddProviderAsync(Provider provider)
     {
-        await context.ServiceProviders.AddAsync(serviceProvider);
+        await context.ServiceProviders.AddAsync(provider);
         await context.SaveChangesAsync();
     }
 
-    public async Task<ServiceProvider?> GetProviderByIdAsync(Guid id)
+    public async Task<Provider?> GetProviderByIdAsync(Guid id)
     {
         return  await context.ServiceProviders.FindAsync(id);
     }
 
-    public async Task UpdateProviderAsync(ServiceProvider serviceProvider)
+    public async Task UpdateProviderAsync(Provider provider)
     {
-        context.ServiceProviders.Update(serviceProvider);
+        context.ServiceProviders.Update(provider);
         await context.SaveChangesAsync();
     }
 
@@ -35,9 +35,9 @@ public class ProviderRepository(ApplicationDbContext context) : IServiceProvider
             .ToListAsync();
     }
 
-    public async Task DeleteProviderAsync(ServiceProvider serviceProvider)
+    public async Task DeleteProviderAsync(Provider provider)
     {
-        context.ServiceProviders.Remove(serviceProvider);
+        context.ServiceProviders.Remove(provider);
         await context.SaveChangesAsync();
     }
 }

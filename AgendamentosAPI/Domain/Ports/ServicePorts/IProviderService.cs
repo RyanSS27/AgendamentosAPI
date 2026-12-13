@@ -5,9 +5,9 @@ namespace AgendamentosAPI.Domain.Ports.ServicePorts;
 public interface IProviderService
 {
     // CRUD
-    Task <ProviderOutDto>  AddProviderAsync(ProviderInputDto providerInput);
+    Task <ProviderOutDto>  AddProviderAsync(ProviderInpDto providerInp);
     Task<ProviderOutDto> GetProviderByIdAsync(Guid id);
-    Task<ProviderOutDto> UpdateProviderAsync(Guid id, ProviderInputDto providerInput);
+    Task<ProviderOutDto> UpdateProviderAsync(Guid id, ProviderInpDto providerInp);
     Task<List<ProviderSummaryOutDto>> ListProvidersAsync(int? limit);
     
     // Apenas para testes:

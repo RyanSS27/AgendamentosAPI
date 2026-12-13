@@ -88,7 +88,7 @@ namespace AgendamentosAPI.Migrations
                     b.ToTable("Customers");
                 });
 
-            modelBuilder.Entity("AgendamentosAPI.Domain.Entities.ServiceProvider", b =>
+            modelBuilder.Entity("AgendamentosAPI.Domain.Entities.Provider", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()

@@ -10,7 +10,7 @@ using AgendamentosAPI.Dtos.Appointments.Filters;
 namespace AgendamentosAPI.Domain.Services;
 
 public class AppointmentService(
-    IServiceProviderRepository providerRepository,
+    IProviderRepository providerRepository,
     ICustomerRepository customerRepository,
     IAppointmentRepository appointmentRepository,
     ICalendarIntegrationService calendarService) : IAppointmentService

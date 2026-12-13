@@ -9,9 +9,9 @@ namespace AgendamentosAPI.Adapters.Controllers;
 public class ProviderController(IProviderService providerService) : ControllerBase
 {
     [HttpPost]
-    public async Task<IActionResult> AddProvider(ProviderInputDto input)
+    public async Task<IActionResult> AddProvider(ProviderInpDto inp)
     {
-        var provider = await providerService.AddProviderAsync(input);
+        var provider = await providerService.AddProviderAsync(inp);
         return CreatedAtAction(nameof(GetProvider), new { id = provider.Id }, provider);
     }
 
@@ -22,9 +22,9 @@ public class ProviderController(IProviderService providerService) : ControllerBa
     }
 
     [HttpPut("{id:guid}")]
-    public async Task<IActionResult> UpdateProvider(Guid id, ProviderInputDto input)
+    public async Task<IActionResult> UpdateProvider(Guid id, ProviderInpDto inp)
     {
-        return Ok(await providerService.UpdateProviderAsync(id, input));
+        return Ok(await providerService.UpdateProviderAsync(id, inp));
     }
 
     [HttpDelete("{id:guid}")]

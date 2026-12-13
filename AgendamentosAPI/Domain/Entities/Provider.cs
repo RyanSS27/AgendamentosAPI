@@ -1,74 +1,53 @@
 using System.Text.RegularExpressions;
 using AgendamentosAPI.Domain.Exceptions;
+using AgendamentosAPI.Domain.Helpers;
 
 namespace AgendamentosAPI.Domain.Entities;
 
-public class ServiceProvider
+public class Provider
 {
     public Guid Id { get; private set; } = Guid.NewGuid();
     public string Name { get; private set; }
     public string Cpf { get; private set; }
     public string? Email { get; private set; }
     public string? CalendarId { get; private set; }
-    
+
     public TimeOnly WorkStartTime { get; private set; }
     public TimeOnly WorkEndTime { get; private set; }
     public string TimeZoneId { get; private set; } = "America/Sao_Paulo";
-    
-    public bool IsOvernightShift => WorkEndTime < WorkStartTime;
 
+    public bool IsOvernightShift => WorkEndTime < WorkStartTime;
     public bool IsActive { get; private set; } = true;
 
-    public ServiceProvider(
-        string name, 
+    public Provider(
+        string name,
         string cpf,
-        string? email, 
-        TimeOnly workStartTime, 
-        TimeOnly workEndTime, 
+        string? email,
+        TimeOnly workStartTime,
+        TimeOnly workEndTime,
         string? calendarId = null,
-        string timeZoneId = "America/Sao_Paulo")
+        string? timeZoneId = null)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new DomainException("É necessário informar o nome do prestador.");
-        
+
         Cpf = ValidateCpf(cpf);
         ValidateWorkSchedule(workStartTime, workEndTime);
-        ValidateTimeZone(timeZoneId);
 
-        Name = name;
+        var resolvedTimeZone = string.IsNullOrWhiteSpace(timeZoneId)
+            ? "America/Sao_Paulo"
+            : timeZoneId.Trim();
+        ValidateTimeZone(resolvedTimeZone);
+
+        Name = name.Trim();
         Email = email;
         WorkStartTime = workStartTime;
         WorkEndTime = workEndTime;
         CalendarId = calendarId;
-        TimeZoneId = timeZoneId;
+        TimeZoneId = resolvedTimeZone;
     }
 
-    protected ServiceProvider() {}
-    
-    private static string ValidateCpf(string cpf)
-    {
-        if (string.IsNullOrWhiteSpace(cpf))
-            throw new DomainException("O CPF é obrigatório.");
-
-        var cleanCpf = Regex.Replace(cpf, @"\D", "");
-        
-        if (cleanCpf.Length != 11)
-            throw new DomainException("O CPF deve seguir o formato de 11 dígitos numéricos.");
-
-        return cleanCpf;
-    }
-
-    private static void ValidateWorkSchedule(TimeOnly workStartTime, TimeOnly workEndTime)
-    {
-        if (workStartTime == workEndTime)
-            throw new DomainException("O horário de inicio e termino de expediente não podem ser iguais.");
-    }
-
-    private static void ValidateTimeZone(string timeZoneId)
-    {
-        if (string.IsNullOrWhiteSpace(timeZoneId) || !TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out _))
-            throw new DomainException($"O fuso horário '{timeZoneId}' é inválido.");
-    }
+    protected Provider() { }
 
     public TimeZoneInfo GetTimeZone() => TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);
 
@@ -104,15 +83,15 @@ public class ServiceProvider
     {
         if (string.IsNullOrWhiteSpace(newName))
             throw new DomainException("O novo nome não pode ser vazio.");
-            
-        Name = newName;
+
+        Name = newName.Trim();
     }
-    
+
     public void ChangeEmail(string email)
     {
         if (string.IsNullOrWhiteSpace(email))
             throw new DomainException("O novo Email não pode ser vazio.");
-            
+
         Email = email;
     }
 
@@ -126,8 +105,9 @@ public class ServiceProvider
 
     public void ChangeTimeZone(string timeZoneId)
     {
-        ValidateTimeZone(timeZoneId);
-        TimeZoneId = timeZoneId;
+        var trimmedTimeZone = timeZoneId?.Trim() ?? string.Empty;
+        ValidateTimeZone(trimmedTimeZone);
+        TimeZoneId = trimmedTimeZone;
     }
 
     public void InactiveAccount()
@@ -140,31 +120,69 @@ public class ServiceProvider
         IsActive = true;
     }
 
-    public void UpdateDetails(string name, string cpf, string email, string? calendarId, TimeOnly newStart, TimeOnly newEnd, string? timeZoneId = null)
+    public void UpdateDetails(
+        string name,
+        string cpf,
+        string email,
+        string? calendarId,
+        TimeOnly newStart,
+        TimeOnly newEnd,
+        string? timeZoneId = null)
     {
-        ChangeName(name);
-        
-        if (Cpf != cpf)
-            CorrectCpf(cpf);
+        if (string.IsNullOrWhiteSpace(name))
+            throw new DomainException("O novo nome não pode ser vazio.");
 
-        CalendarId = calendarId;
-        
-        ChangeEmail(email);
-        UpdateWorkSchedule(newStart, newEnd);
+        if (string.IsNullOrWhiteSpace(email))
+            throw new DomainException("O novo Email não pode ser vazio.");
 
-        if (!string.IsNullOrWhiteSpace(timeZoneId))
-            ChangeTimeZone(timeZoneId);
-    }
-
-    private void UpdateWorkSchedule(TimeOnly newStart, TimeOnly newEnd)
-    {
+        var cleanCpf = ValidateCpf(cpf);
         ValidateWorkSchedule(newStart, newEnd);
+
+        string? resolvedTimeZone = null;
+        if (!string.IsNullOrWhiteSpace(timeZoneId))
+        {
+            resolvedTimeZone = timeZoneId.Trim();
+            ValidateTimeZone(resolvedTimeZone);
+        }
+
+        Name = name.Trim();
+        Cpf = cleanCpf;
+        Email = email;
+        CalendarId = calendarId;
         WorkStartTime = newStart;
         WorkEndTime = newEnd;
+
+        if (resolvedTimeZone is not null)
+            TimeZoneId = resolvedTimeZone;
     }
-    
+
     public void CorrectCpf(string correctCpf)
     {
         Cpf = ValidateCpf(correctCpf);
+    }
+
+    private static string ValidateCpf(string cpf)
+    {
+        if (string.IsNullOrWhiteSpace(cpf))
+            throw new DomainException("O CPF é obrigatório.");
+
+        var cleanCpf = DataNormalizer.NormalizeDigits(cpf);
+
+        if (cleanCpf.Length != 11)
+            throw new DomainException("O CPF deve seguir o formato de 11 dígitos numéricos.");
+
+        return cleanCpf;
+    }
+
+    private static void ValidateWorkSchedule(TimeOnly workStartTime, TimeOnly workEndTime)
+    {
+        if (workStartTime == workEndTime)
+            throw new DomainException("O horário de inicio e termino de expediente não podem ser iguais.");
+    }
+
+    private static void ValidateTimeZone(string timeZoneId)
+    {
+        if (string.IsNullOrWhiteSpace(timeZoneId) || !TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out _))
+            throw new DomainException($"O fuso horário '{timeZoneId}' é inválido.");
     }
 }

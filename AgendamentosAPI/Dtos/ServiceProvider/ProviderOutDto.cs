@@ -1,4 +1,8 @@
+using AgendamentosAPI.Domain.Entities;
+
 namespace AgendamentosAPI.Dtos.ServiceProvider;
+
+
 
 public record ProviderOutDto(
     Guid Id,
@@ -8,11 +12,12 @@ public record ProviderOutDto(
     string? CalendarId,
     TimeOnly WorkStartTime,
     TimeOnly WorkEndTime,
+    string TimeZoneId,
     bool IsOvernightShift,
     bool IsActive
 )
 {
-    public static ProviderOutDto FromEntity(Domain.Entities.ServiceProvider provider)
+    public static ProviderOutDto FromEntity(Provider provider)
     {
         return new ProviderOutDto(
             provider.Id,
@@ -22,6 +27,7 @@ public record ProviderOutDto(
             provider.CalendarId,
             provider.WorkStartTime,
             provider.WorkEndTime,
+            provider.TimeZoneId,
             provider.IsOvernightShift,
             provider.IsActive
         );
