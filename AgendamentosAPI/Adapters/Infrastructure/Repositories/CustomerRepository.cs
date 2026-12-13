@@ -31,7 +31,7 @@ public class CustomerRepository(ApplicationDbContext context) : ICustomerReposit
             .AsNoTracking()
             .OrderByDescending(c => c.IsActive)
             .ThenBy(c => c.Name)
-            .Select(c => new CustomerSummaryOutDto(c.Id, c.Name, c.Cpf, c.IsActive))
+            .Select(c => new CustomerSummaryOutDto(c.Id, c.Name, c.Cpf.Value, c.IsActive))
             .Take(limit)
             .ToListAsync();
     }

@@ -1,4 +1,5 @@
 using AgendamentosAPI.Domain.Entities;
+using AgendamentosAPI.Domain.Entities.ValueObjects;
 using AgendamentosAPI.Domain.Exceptions;
 using AgendamentosAPI.Domain.Ports;
 using AgendamentosAPI.Domain.Ports.ServicePorts;
@@ -12,7 +13,7 @@ public class CustomerService(ICustomerRepository repository) : ICustomerService
     {
         var customer = new Customer(
             input.Name,
-            input.Cpf,
+            new Cpf(input.Cpf),
             input.PhoneNumbers
         );
 
@@ -35,7 +36,7 @@ public class CustomerService(ICustomerRepository repository) : ICustomerService
         if (customer is null)
             throw new NotFoundException($"Cliente de id '{id}' não encontrado.");
 
-        customer.UpdateDetails(input.Name, input.Cpf, input.PhoneNumbers);
+        customer.UpdateDetails(input.Name, new Cpf(input.Cpf), input.PhoneNumbers);
         await repository.UpdateCustomerAsync(customer);
 
         return CustomerOutDto.FromEntity(customer);

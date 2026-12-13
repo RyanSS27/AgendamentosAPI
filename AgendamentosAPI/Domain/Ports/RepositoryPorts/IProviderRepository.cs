@@ -1,5 +1,4 @@
 using AgendamentosAPI.Domain.Entities;
-using AgendamentosAPI.Dtos;
 using AgendamentosAPI.Dtos.ServiceProvider;
 
 namespace AgendamentosAPI.Domain.Ports;

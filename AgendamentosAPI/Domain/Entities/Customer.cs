@@ -1,55 +1,37 @@
+using AgendamentosAPI.Domain.Entities.ValueObjects;
 using AgendamentosAPI.Domain.Exceptions;
 using AgendamentosAPI.Domain.Helpers;
 
 namespace AgendamentosAPI.Domain.Entities;
 
-public class Customer
+public class Customer : Person
 {
-    public Guid Id { get; private set; } = Guid.NewGuid();
-    public string Name { get; private set; }
-    public string Cpf { get; private set; }
-
     private readonly List<string> _phoneNumbers = [];
     public IReadOnlyCollection<string> PhoneNumbers => _phoneNumbers.AsReadOnly();
 
-    public bool IsActive { get; private set; } = true;
-
-    public Customer(string name, string cpf, List<string>? phoneNumbers)
+    public Customer(string name, Cpf cpf, List<string>? phoneNumbers)
+        : base(name, cpf)
     {
-        if (string.IsNullOrWhiteSpace(name))
-            throw new DomainException("É necessário informar o nome do cliente.");
-
-        var cleanCpf = ValidateCpf(cpf);
-        var validatedPhones = ValidatePhoneList(phoneNumbers);
-
-        Name = name.Trim();
-        Cpf = cleanCpf;
-        _phoneNumbers = validatedPhones;
+        _phoneNumbers = ValidatePhoneList(phoneNumbers);
     }
 
     protected Customer() { }
 
-    public void UpdateDetails(string name, string cpf, List<string>? phoneNumbers)
+    public void UpdateDetails(string name, Cpf cpf, List<string>? phoneNumbers)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new DomainException("O novo nome não pode ser vazio.");
 
-        var cleanCpf = ValidateCpf(cpf);
+        if (cpf is null)
+            throw new DomainException("O CPF é obrigatório.");
+
         var validatedPhones = ValidatePhoneList(phoneNumbers);
 
         Name = name.Trim();
-        Cpf = cleanCpf;
+        Cpf = cpf;
 
         _phoneNumbers.Clear();
         _phoneNumbers.AddRange(validatedPhones);
-    }
-
-    public void ChangeName(string newName)
-    {
-        if (string.IsNullOrWhiteSpace(newName))
-            throw new DomainException("O novo nome não pode ser vazio.");
-
-        Name = newName.Trim();
     }
 
     public void AddPhoneNumber(string phoneNumber)
@@ -96,21 +78,6 @@ public class Customer
         _phoneNumbers.Add(cleanNew);
     }
 
-    public void InactiveAccount()
-    {
-        IsActive = false;
-    }
-
-    public void ActiveAccount()
-    {
-        IsActive = true;
-    }
-
-    public void CorrectCpf(string correctCpf)
-    {
-        Cpf = ValidateCpf(correctCpf);
-    }
-
     private static List<string> ValidatePhoneList(List<string>? phoneNumbers)
     {
         if (phoneNumbers is null || phoneNumbers.Count == 0)
@@ -130,19 +97,6 @@ public class Customer
         }
 
         return validatedPhones;
-    }
-
-    private static string ValidateCpf(string cpf)
-    {
-        if (string.IsNullOrWhiteSpace(cpf))
-            throw new DomainException("O CPF é obrigatório.");
-
-        var cleanCpf = DataNormalizer.NormalizeDigits(cpf);
-
-        if (cleanCpf.Length != 11)
-            throw new DomainException("O CPF deve seguir o formato de 11 dígitos numéricos.");
-
-        return cleanCpf;
     }
 
     private static string ValidatePhoneNumber(string phoneNumber)

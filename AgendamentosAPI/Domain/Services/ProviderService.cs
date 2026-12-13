@@ -1,4 +1,5 @@
 using AgendamentosAPI.Domain.Entities;
+using AgendamentosAPI.Domain.Entities.ValueObjects;
 using AgendamentosAPI.Domain.Exceptions;
 using AgendamentosAPI.Domain.Ports;
 using AgendamentosAPI.Domain.Ports.ServicePorts;
@@ -16,8 +17,8 @@ public class ProviderService(IProviderRepository repository) : IProviderService
 
         var provider = new Provider(
             input.Name,
-            input.Cpf,
-            input.Email,
+            new Cpf(input.Cpf),
+            new Email(input.Email),
             input.WorkStartTime.Value,
             input.WorkEndTime.Value,
             input.CalendarId,
@@ -48,8 +49,8 @@ public class ProviderService(IProviderRepository repository) : IProviderService
 
         provider.UpdateDetails(
             input.Name,
-            input.Cpf,
-            input.Email,
+            new Cpf(input.Cpf),
+            new Email(input.Email),
             input.CalendarId,
             input.WorkStartTime.Value,
             input.WorkEndTime.Value,

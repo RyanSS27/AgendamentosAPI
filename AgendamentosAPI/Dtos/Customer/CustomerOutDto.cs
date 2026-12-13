@@ -13,7 +13,7 @@ public record CustomerOutDto(
         return new CustomerOutDto(
             customer.Id,
             customer.Name,
-            customer.Cpf,
+            customer.Cpf.Value,
             customer.PhoneNumbers,
             customer.IsActive
         );

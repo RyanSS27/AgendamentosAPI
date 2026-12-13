@@ -2,13 +2,11 @@ using AgendamentosAPI.Domain.Entities;
 
 namespace AgendamentosAPI.Dtos.ServiceProvider;
 
-
-
 public record ProviderOutDto(
     Guid Id,
     string Name,
     string Cpf,
-    string? Email,
+    string Email,
     string? CalendarId,
     TimeOnly WorkStartTime,
     TimeOnly WorkEndTime,
@@ -17,13 +15,13 @@ public record ProviderOutDto(
     bool IsActive
 )
 {
-    public static ProviderOutDto FromEntity(Provider provider)
+    public static ProviderOutDto FromEntity(Domain.Entities.Provider provider)
     {
         return new ProviderOutDto(
             provider.Id,
             provider.Name,
-            provider.Cpf,
-            provider.Email,
+            provider.Cpf.Value,
+            provider.Email.Value,
             provider.CalendarId,
             provider.WorkStartTime,
             provider.WorkEndTime,
