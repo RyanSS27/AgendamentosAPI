@@ -37,8 +37,8 @@ public class AppointmentRepository(ApplicationDbContext context) : IAppointmentR
 
     public async Task<PagedResult<Appointment>> SearchAppointmentsAsync(AppointmentFilter filter)
     {
-        // Inicia a query sem acionar o banco ainda
-        var query = context.Appointments.AsQueryable();
+        // Inicia a query em modo somente leitura (sem rastreamento do ChangeTracker) e sem acionar o banco ainda
+        var query = context.Appointments.AsNoTracking();
 
         if (filter.ProviderId.HasValue)
             query = query.Where(a => a.ProviderId == filter.ProviderId.Value);
@@ -60,9 +60,9 @@ public class AppointmentRepository(ApplicationDbContext context) : IAppointmentR
             var utcPeriodEnd = filter.PeriodEnd.Value.ToUniversalTime();
             query = query.Where(a => a.Start <= utcPeriodEnd);
         }
-        
+
         var totalCount = await query.CountAsync();
-        
+
         var items = await query
             .OrderBy(a => a.Start)
             .Skip((filter.Page - 1) * filter.PageSize) // tira 1 para começar do zero

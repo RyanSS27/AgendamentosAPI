@@ -35,19 +35,19 @@ public class AppointmentController(IAppointmentService appointmentService) : Con
     [HttpPost]
     public async Task<IActionResult> CreateEvent(AppointmentInputDto input)
     {
-        return Ok(await appointmentService.CreateEventAsync(input));
+        return Ok(await appointmentService.AddAppointmentAsync(input));
     }
 
     [HttpPut("{appointmentId:Guid}")]
     public async Task<IActionResult> UpdateEvent(Guid appointmentId, AppointmentUpdateDto input)
     {
-        return Ok(await appointmentService.UpdateEventAsync(appointmentId, input));
+        return Ok(await appointmentService.UpdateAppointmentAsync(appointmentId, input));
     }
 
     [HttpPatch("{appointmentId:Guid}/cancel")]
     public async Task<IActionResult> CancelEvent(Guid appointmentId)
     {
-        await appointmentService.CancelEventAsync(appointmentId);
+        await appointmentService.CancelAppointmentAsync(appointmentId);
         return NoContent();
     }
 }

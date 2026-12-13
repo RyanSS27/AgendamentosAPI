@@ -9,7 +9,7 @@ public record AppointmentOutDto(
     DateTimeOffset Start,
     DateTimeOffset End,
     string Title,
-    string Status, 
+    string Status,
     string? Observations,
     string? ExternalEventId
 )
@@ -20,10 +20,10 @@ public record AppointmentOutDto(
             appointment.Id,
             appointment.ProviderId,
             appointment.CustomerId,
-            appointment.Start,
-            appointment.End,
+            appointment.Start.ToUniversalTime(),
+            appointment.End.ToUniversalTime(),
             appointment.AppointmentTitle,
-            appointment.Status.ToString(), 
+            appointment.Status.ToString(),
             appointment.Observations,
             appointment.ExternalEventId
         );

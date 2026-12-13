@@ -28,6 +28,7 @@ public class CustomerRepository(ApplicationDbContext context) : ICustomerReposit
     public async Task<List<CustomerSummaryOutDto>> ListCustomersAsync(int limit)
     {
         return await context.Customers
+            .AsNoTracking()
             .OrderByDescending(c => c.IsActive)
             .ThenBy(c => c.Name)
             .Select(c => new CustomerSummaryOutDto(c.Id, c.Name, c.Cpf, c.IsActive))

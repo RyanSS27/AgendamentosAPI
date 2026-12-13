@@ -5,28 +5,29 @@ using ServiceProvider = AgendamentosAPI.Domain.Entities.ServiceProvider;
 
 namespace AgendamentosAPI.Adapters.Infrastructure.Repositories;
 
-public class ServiceProviderRepository(ApplicationDbContext context) : IServiceProviderRepository
+public class ProviderRepository(ApplicationDbContext context) : IServiceProviderRepository
 {
-    public async Task AddServiceProviderAsync(ServiceProvider serviceProvider)
+    public async Task AddProviderAsync(ServiceProvider serviceProvider)
     {
         await context.ServiceProviders.AddAsync(serviceProvider);
         await context.SaveChangesAsync();
     }
 
-    public async Task<ServiceProvider?> GetServiceProviderByIdAsync(Guid id)
+    public async Task<ServiceProvider?> GetProviderByIdAsync(Guid id)
     {
         return  await context.ServiceProviders.FindAsync(id);
     }
 
-    public async Task UpdateServiceProviderAsync(ServiceProvider serviceProvider)
+    public async Task UpdateProviderAsync(ServiceProvider serviceProvider)
     {
         context.ServiceProviders.Update(serviceProvider);
         await context.SaveChangesAsync();
     }
 
-    public async Task<List<ProviderSummaryOutDto>> ListServiceProvidersAsync(int limit)
+    public async Task<List<ProviderSummaryOutDto>> ListProvidersAsync(int limit)
     {
         return await context.ServiceProviders
+            .AsNoTracking()
             .OrderByDescending(p => p.IsActive)
             .ThenBy(p => p.Name)
             .Select(p => new ProviderSummaryOutDto(p.Id, p.Name, p.IsActive))
@@ -34,7 +35,7 @@ public class ServiceProviderRepository(ApplicationDbContext context) : IServiceP
             .ToListAsync();
     }
 
-    public async Task DeleteServiceProviderAsync(ServiceProvider serviceProvider)
+    public async Task DeleteProviderAsync(ServiceProvider serviceProvider)
     {
         context.ServiceProviders.Remove(serviceProvider);
         await context.SaveChangesAsync();

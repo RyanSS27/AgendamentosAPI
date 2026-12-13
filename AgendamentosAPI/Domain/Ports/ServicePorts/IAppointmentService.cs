@@ -8,12 +8,13 @@ public interface IAppointmentService
 {
     Task<IReadOnlyCollection<TimePeriod>> GetBusyPeriodsSlotsAsync(Guid providerId, DateOnly start, DateOnly end);
     Task<FreeSlotsResponse> GetFreePeriodsSlotsAsync(Guid providerId, DateOnly start, DateOnly end, TimeSpan duration);
-    Task<AppointmentOutDto> CreateEventAsync(AppointmentInputDto appointmentInput);
-    Task<AppointmentOutDto> UpdateEventAsync(Guid appointmentId, AppointmentUpdateDto appointmentUpdate);
-    Task<AppointmentOutDto> CancelEventAsync(Guid appointmentId);
-    Task<PagedResult<Appointment>> SearchAppointmentAsync(AppointmentFilter filter);
-    
-    // Apenas para testes 
+    Task<AppointmentOutDto> GetAppointmentByIdAsync(Guid appointmentId);
+    Task<AppointmentOutDto> AddAppointmentAsync(AppointmentInputDto appointmentInput);
+    Task<AppointmentOutDto> UpdateAppointmentAsync(Guid appointmentId, AppointmentUpdateDto appointmentUpdate);
+    Task<AppointmentOutDto> CancelAppointmentAsync(Guid appointmentId);
+    Task<PagedResult<AppointmentOutDto>> SearchAppointmentAsync(AppointmentFilter filter);
+
+    // Apenas para testes
     Task DeleteAppointmentAsync(Guid appointmentId);
 }
 

@@ -5,11 +5,11 @@ namespace AgendamentosAPI.Domain.Ports;
 
 public interface IServiceProviderRepository
 {
-    Task AddServiceProviderAsync(ServiceProvider serviceProvider);
-    Task<ServiceProvider?> GetServiceProviderByIdAsync(Guid id);
-    Task UpdateServiceProviderAsync(ServiceProvider serviceProvider);
-    Task<List<ProviderSummaryOutDto>> ListServiceProvidersAsync(int limit);
+    Task AddProviderAsync(ServiceProvider serviceProvider);
+    Task<ServiceProvider?> GetProviderByIdAsync(Guid id);
+    Task UpdateProviderAsync(ServiceProvider serviceProvider);
+    Task<List<ProviderSummaryOutDto>> ListProvidersAsync(int limit);
     
     // Apenas para testes:
-    Task DeleteServiceProviderAsync(ServiceProvider serviceProvider);
+    Task DeleteProviderAsync(ServiceProvider serviceProvider);
 }

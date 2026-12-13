@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace AgendamentosAPI.Dtos.ServiceProvider;
 
-public record ServiceProviderInputDto(
+public record ProviderInputDto(
     [Required(ErrorMessage = "O nome é obrigatório.")]
     [StringLength(100, MinimumLength = 3, ErrorMessage = "O nome deve ter entre 3 e 100 caracteres.")]
     string Name,
@@ -18,8 +18,8 @@ public record ServiceProviderInputDto(
     string? CalendarId,
 
     [Required(ErrorMessage = "O horário de início do expediente é obrigatório.")]
-    TimeOnly WorkStartTime,
+    TimeOnly? WorkStartTime,
 
     [Required(ErrorMessage = "O horário de término do expediente é obrigatório.")]
-    TimeOnly WorkEndTime
+    TimeOnly? WorkEndTime
 );

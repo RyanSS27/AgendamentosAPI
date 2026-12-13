@@ -40,7 +40,7 @@ public class AppointmentService(
         if (duration.TotalMinutes % 5 != 0)
             throw new DomainException("A duração solicitada deve ser um múltiplo de 5 minutos.");
 
-        var provider = await providerRepository.GetServiceProviderByIdAsync(providerId);
+        var provider = await providerRepository.GetProviderByIdAsync(providerId);
         if (provider is null)
             throw new NotFoundException($"Não há um prestador de serviço registrado com Id '{providerId}'.");
 
@@ -125,13 +125,16 @@ public class AppointmentService(
         return new FreeSlotsResponse(responseDays.AsReadOnly());
     }
 
-    public async Task<AppointmentOutDto> CreateEventAsync(AppointmentInputDto appointmentInput)
+    public async Task<AppointmentOutDto> AddAppointmentAsync(AppointmentInputDto appointmentInput)
     {
+        if (appointmentInput.Start is null || appointmentInput.End is null)
+            throw new DomainException("Informe a data e o horário de início e término do agendamento.");
+        
         var customer = await customerRepository.GetCustomerByIdAsync(appointmentInput.CustomerId);
         if (customer is null)
             throw new NotFoundException($"Não há um cliente registrado com Id '{appointmentInput.CustomerId}'.");
 
-        var provider = await providerRepository.GetServiceProviderByIdAsync(appointmentInput.ProviderId);
+        var provider = await providerRepository.GetProviderByIdAsync(appointmentInput.ProviderId);
         if (provider is null)
             throw new NotFoundException($"Não há um prestador de serviço registrado com Id '{appointmentInput.ProviderId}'.");
 
@@ -141,8 +144,8 @@ public class AppointmentService(
         var appointment = new Appointment(
             appointmentInput.ProviderId,
             appointmentInput.CustomerId,
-            appointmentInput.Start,
-            appointmentInput.End,
+            appointmentInput.Start.Value,
+            appointmentInput.End.Value,
             appointmentInput.Title,
             appointmentInput.Status,
             observations: appointmentInput.Observations
@@ -192,7 +195,7 @@ public class AppointmentService(
     }
     
 
-    public async Task<AppointmentOutDto> UpdateEventAsync(Guid appointmentId, AppointmentUpdateDto appointmentUpdate)
+    public async Task<AppointmentOutDto> UpdateAppointmentAsync(Guid appointmentId, AppointmentUpdateDto appointmentUpdate)
     {
         var appointment = await appointmentRepository.GetAppointmentByIdAsync(appointmentId);
         if (appointment is null)
@@ -204,7 +207,7 @@ public class AppointmentService(
 
         if (!string.IsNullOrWhiteSpace(appointment.ExternalEventId))
         {
-            var provider = await providerRepository.GetServiceProviderByIdAsync(appointment.ProviderId);
+            var provider = await providerRepository.GetProviderByIdAsync(appointment.ProviderId);
 
             if (provider is null)
                 throw new NotFoundException($"Não há um prestador de serviço registrado com Id '{appointment.ProviderId}'.");
@@ -219,8 +222,17 @@ public class AppointmentService(
 
         return AppointmentOutDto.FromEntity(appointment);
     }
+    
+    public async Task<AppointmentOutDto> GetAppointmentByIdAsync(Guid appointmentId)
+    {
+        var appointment = await appointmentRepository.GetAppointmentByIdAsync(appointmentId);
+        if (appointment is null)
+            throw new NotFoundException($"Não foi possível encontrar o agendamento de Id '{appointmentId}'.");
 
-    public async Task<AppointmentOutDto> CancelEventAsync(Guid appointmentId)
+        return AppointmentOutDto.FromEntity(appointment);
+    }
+
+    public async Task<AppointmentOutDto> CancelAppointmentAsync(Guid appointmentId)
     {
         var appointment = await appointmentRepository.GetAppointmentByIdAsync(appointmentId);
         if (appointment is null)
@@ -230,7 +242,7 @@ public class AppointmentService(
         
         if (!string.IsNullOrWhiteSpace(appointment.ExternalEventId))
         {
-            var provider = await providerRepository.GetServiceProviderByIdAsync(appointment.ProviderId);
+            var provider = await providerRepository.GetProviderByIdAsync(appointment.ProviderId);
             if (provider is null)
                 throw new NotFoundException($"Não há um prestador de serviço registrado com Id '{appointment.ProviderId}'.");
             
@@ -244,8 +256,8 @@ public class AppointmentService(
 
         return AppointmentOutDto.FromEntity(appointment);
     }
-
-    public async Task<PagedResult<Appointment>> SearchAppointmentAsync(AppointmentFilter filter)
+    
+    public async Task<PagedResult<AppointmentOutDto>> SearchAppointmentAsync(AppointmentFilter filter)
     {
         var page = filter.Page < 1 ? 1 : filter.Page;
         int pageSize;
@@ -253,7 +265,7 @@ public class AppointmentService(
         {
             pageSize = MaxPageSize;
         }
-        else if (filter.PageSize < 1 )
+        else if (filter.PageSize < 1)
         {
             pageSize = DefaultPageSize;
         }
@@ -261,11 +273,23 @@ public class AppointmentService(
         {
             pageSize = filter.PageSize;
         }
-            
+
         // Cria um novo record higienizado copiando os demais valores (non-destructive mutation)
         var safeFilter = filter with { Page = page, PageSize = pageSize };
-        
-        return await appointmentRepository.SearchAppointmentsAsync(safeFilter);
+
+        var pagedAppointments = await appointmentRepository.SearchAppointmentsAsync(safeFilter);
+
+        // Converte as entidades paginadas para DTOs de saída com instantes em UTC (RNF0011)
+        var dtos = pagedAppointments.Items
+            .Select(AppointmentOutDto.FromEntity)
+            .ToList();
+
+        return new PagedResult<AppointmentOutDto>(
+            dtos,
+            pagedAppointments.TotalCount,
+            pagedAppointments.Page,
+            pagedAppointments.PageSize
+        );
     }
 
     // apenas para testes:
