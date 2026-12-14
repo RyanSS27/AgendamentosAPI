@@ -52,7 +52,7 @@ public class GoogleCalendarService : ICalendarIntegrationService
 
         var requestBody = new
         {
-            summary = "Consulta Agendada",
+            summary = appointment.AppointmentTitle,
             description = appointment.Observations,
             start = new { dateTime = appointment.Start.ToString("O") },
             end = new { dateTime = appointment.End.ToString("O") }
@@ -72,6 +72,7 @@ public class GoogleCalendarService : ICalendarIntegrationService
 
         var requestBody = new
         {
+            summary = appointment.AppointmentTitle,
             description = appointment.Observations,
             start = new { dateTime = appointment.Start.ToString("O") },
             end = new { dateTime = appointment.End.ToString("O") }
