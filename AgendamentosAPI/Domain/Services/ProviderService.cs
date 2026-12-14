@@ -1,6 +1,7 @@
 using AgendamentosAPI.Domain.Entities;
 using AgendamentosAPI.Domain.Entities.ValueObjects;
 using AgendamentosAPI.Domain.Exceptions;
+using AgendamentosAPI.Domain.Helpers;
 using AgendamentosAPI.Domain.Ports;
 using AgendamentosAPI.Domain.Ports.ServicePorts;
 using AgendamentosAPI.Dtos.ServiceProvider;
@@ -63,13 +64,8 @@ public class ProviderService(IProviderRepository repository) : IProviderService
 
     public async Task<List<ProviderSummaryOutDto>> ListProvidersAsync(int? limit)
     {
-        if (limit is null || limit <= 0)
-            return [];
-
-        if (limit > 25)
-            limit = _limitPerRequest;
-
-        return await repository.ListProvidersAsync(limit.Value);
+        var normalizedLimit = PaginationDefaults.NormalizePageSize(limit);
+        return await repository.ListProvidersAsync(normalizedLimit);
     }
 
     public async Task DeleteProviderAsync(Guid id)

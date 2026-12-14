@@ -1,4 +1,5 @@
 using AgendamentosAPI.Domain.Entities.Enums;
+using AgendamentosAPI.Domain.Helpers;
 
 namespace AgendamentosAPI.Dtos.Appointments.Filters;
 
@@ -8,6 +9,6 @@ public record AppointmentFilter(
     AppointmentStatus? Status = null,
     DateTimeOffset? PeriodStart = null,
     DateTimeOffset? PeriodEnd = null,
-    int Page = 1,
-    int PageSize = 25 // Valor padrão
+    int Page = PaginationDefaults.DefaultPage,
+    int PageSize = PaginationDefaults.DefaultPageSize
 );

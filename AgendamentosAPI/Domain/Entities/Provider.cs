@@ -106,6 +106,7 @@ public class Provider : Person
 
     public TimeZoneInfo GetTimeZone() => TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);
 
+    // Retorna o expediente que o funcionário vai cumprar em UTC com base na data
     public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) GetShiftBoundsUtc(DateOnly date)
     {
         var timeZone = GetTimeZone();
@@ -113,6 +114,7 @@ public class Provider : Person
         var endDate = IsOvernightShift ? date.AddDays(1) : date;
         var localEnd = endDate.ToDateTime(WorkEndTime);
 
+        // o GetUtcOffset converta a string "America/Sao_Paulo" em fuso/número '-3'
         var startUtc = new DateTimeOffset(localStart, timeZone.GetUtcOffset(localStart)).ToUniversalTime();
         var endUtc = new DateTimeOffset(localEnd, timeZone.GetUtcOffset(localEnd)).ToUniversalTime();
 

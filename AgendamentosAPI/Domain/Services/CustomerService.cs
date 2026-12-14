@@ -1,6 +1,7 @@
 using AgendamentosAPI.Domain.Entities;
 using AgendamentosAPI.Domain.Entities.ValueObjects;
 using AgendamentosAPI.Domain.Exceptions;
+using AgendamentosAPI.Domain.Helpers;
 using AgendamentosAPI.Domain.Ports;
 using AgendamentosAPI.Domain.Ports.ServicePorts;
 using AgendamentosAPI.Dtos.Customer;
@@ -44,13 +45,8 @@ public class CustomerService(ICustomerRepository repository) : ICustomerService
 
     public async Task<List<CustomerSummaryOutDto>> ListCustomersAsync(int? limit)
     {
-        if (limit is null || limit <= 0)
-            return [];
-
-        if (limit > 25)
-            limit = 25;
-
-        return await repository.ListCustomersAsync(limit.Value);
+        var normalizedLimit = PaginationDefaults.NormalizePageSize(limit);
+        return await repository.ListCustomersAsync(normalizedLimit);
     }
 
     public async Task DeleteCustomerAsync(Guid id)

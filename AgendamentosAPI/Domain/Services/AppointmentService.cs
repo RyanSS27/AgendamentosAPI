@@ -1,6 +1,7 @@
 using AgendamentosAPI.Domain.Entities;
 using AgendamentosAPI.Domain.Entities.Enums;
 using AgendamentosAPI.Domain.Exceptions;
+using AgendamentosAPI.Domain.Helpers;
 using AgendamentosAPI.Domain.Ports;
 using AgendamentosAPI.Domain.Ports.RepositoryPorts;
 using AgendamentosAPI.Domain.Ports.ServicePorts;
@@ -17,8 +18,7 @@ public class AppointmentService(
 {
     private const int MaxSearchPeriodDays = 35;
     private const int MaxAppointmentDurationMinutes = 90;
-    private const int MaxPageSize = 25;
-    private const int DefaultPageSize = 15;
+    
     public Task<IReadOnlyCollection<TimePeriod>> GetBusyPeriodsSlotsAsync(Guid providerId, DateOnly start, DateOnly end)
     {
         throw new NotImplementedException();
@@ -58,12 +58,11 @@ public class AppointmentService(
         // Caso o turno seja noturno, GetShiftBoundsUtc já projeta o fim do último turno para o dia seguinte em UTC
         var (searchRangeStartUtc, _) = provider.GetShiftBoundsUtc(startDate);
         var (_, searchRangeEndUtc) = provider.GetShiftBoundsUtc(endDate);
-
-        // Fonte principal: atendimentos AGENDADOS registrados no sistema (RN0051)
+        
         var allBusyPeriods = new List<TimePeriod>(
             await appointmentRepository.GetScheduledPeriodsAsync(provider.Id, searchRangeStartUtc, searchRangeEndUtc));
 
-        // Complementa com a agenda externa apenas se o prestador possuir vínculo configurado (RN0025)
+        // Se o prestador possuir agenda externa, tenta complementar 
         if (provider.HasExternalCalendar)
         {
             var externalBusyPeriods = await calendarService.GetBusyPeriodsAsync(
@@ -74,7 +73,7 @@ public class AppointmentService(
             allBusyPeriods.AddRange(externalBusyPeriods);
         }
 
-        // Mescla períodos sobrepostos ou adjacentes (evita duplicidade entre eventos do sistema e da agenda externa)
+        // Mescla períodos sobrepostos ou adjacentes entre sistema e agenda externa
         var mergedBusyPeriods = MergeOverlappingPeriods(allBusyPeriods);
 
         var responseDays = new List<DailyFreeTime>();
@@ -262,23 +261,12 @@ public class AppointmentService(
     
     public async Task<PagedResult<AppointmentOutDto>> SearchAppointmentAsync(AppointmentFilter filter)
     {
-        var page = filter.Page < 1 ? 1 : filter.Page;
-        int pageSize;
-        if (filter.PageSize > MaxPageSize)
-        {
-            pageSize = MaxPageSize;
-        }
-        else if (filter.PageSize < 1)
-        {
-            pageSize = DefaultPageSize;
-        }
-        else
-        {
-            pageSize = filter.PageSize;
-        }
-
         // Cria um novo record higienizado copiando os demais valores (non-destructive mutation)
-        var safeFilter = filter with { Page = page, PageSize = pageSize };
+        var safeFilter = filter with
+        {
+            Page = PaginationDefaults.NormalizePage(filter.Page),
+            PageSize = PaginationDefaults.NormalizePageSize(filter.PageSize)
+        };
 
         var pagedAppointments = await appointmentRepository.SearchAppointmentsAsync(safeFilter);
 
