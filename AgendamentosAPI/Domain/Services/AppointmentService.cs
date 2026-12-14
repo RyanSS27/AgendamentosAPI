@@ -16,7 +16,7 @@ public class AppointmentService(
     IAppointmentRepository appointmentRepository,
     ICalendarIntegrationService calendarService) : IAppointmentService
 {
-    private const int MaxSearchPeriodDays = 35;
+    private const int MaxSearchPeriodDays = 42;
     private const int MaxAppointmentDurationMinutes = 90;
     
     public Task<IReadOnlyCollection<TimePeriod>> GetBusyPeriodsSlotsAsync(Guid providerId, DateOnly start, DateOnly end)
@@ -50,14 +50,13 @@ public class AppointmentService(
         if (startDate < providerToday)
             throw new DomainException("As datas passadas para busca não podem ser datas já ultrapassadas.");
 
-        if (endDate.DayNumber - startDate.DayNumber > MaxSearchPeriodDays)
-        {
-            endDate = startDate.AddDays(MaxSearchPeriodDays);
-        }
+        // Limita o período de busca a no máximo 42 dias inclusivos. 
+        endDate = ClampSearchEndDate(startDate, endDate); // ClampSearchEndDate = DataFinalDaBusca
 
         // Caso o turno seja noturno, GetShiftBoundsUtc já projeta o fim do último turno para o dia seguinte em UTC
         var (searchRangeStartUtc, _) = provider.GetShiftBoundsUtc(startDate);
         var (_, searchRangeEndUtc) = provider.GetShiftBoundsUtc(endDate);
+
         
         var allBusyPeriods = new List<TimePeriod>(
             await appointmentRepository.GetScheduledPeriodsAsync(provider.Id, searchRangeStartUtc, searchRangeEndUtc));
@@ -131,7 +130,6 @@ public class AppointmentService(
 
         return new FreeSlotsResponse(responseDays.AsReadOnly());
     }
-
     public async Task<AppointmentOutDto> AddAppointmentAsync(AppointmentInputDto appointmentInput)
     {
         if (appointmentInput.Start is null || appointmentInput.End is null)
@@ -315,6 +313,14 @@ public class AppointmentService(
         }
 
         return merged;
+    }
+    
+    private static DateOnly ClampSearchEndDate(DateOnly startDate, DateOnly endDate)
+    {
+        var totalDays = endDate.DayNumber - startDate.DayNumber + 1;
+        return totalDays > MaxSearchPeriodDays
+            ? startDate.AddDays(MaxSearchPeriodDays - 1)
+            : endDate;
     }
 
     // apenas para testes:

@@ -9,8 +9,6 @@ using AgendamentosAPI.Dtos.ServiceProvider;
 namespace AgendamentosAPI.Domain.Services;
 public class ProviderService(IProviderRepository repository) : IProviderService
 {
-    private readonly int _limitPerRequest = 25;
-
     public async Task<ProviderOutDto> AddProviderAsync(ProviderInpDto input)
     {
         if (input.WorkStartTime is null || input.WorkEndTime is null)
