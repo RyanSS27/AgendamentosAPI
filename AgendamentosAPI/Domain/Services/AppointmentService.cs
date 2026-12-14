@@ -244,9 +244,13 @@ public class AppointmentService(
         var appointment = await appointmentRepository.GetAppointmentByIdAsync(appointmentId);
         if (appointment is null)
             throw new NotFoundException($"Não foi possível encontrar o agendamento de Id '{appointmentId}'.");
+        
+        if (appointment.Status == AppointmentStatus.Canceled)
+            return AppointmentOutDto.FromEntity(appointment);
 
         appointment.Cancel();
-
+        
+        
         if (!string.IsNullOrWhiteSpace(appointment.ExternalEventId))
         {
             var provider = await providerRepository.GetProviderByIdAsync(appointment.ProviderId);
