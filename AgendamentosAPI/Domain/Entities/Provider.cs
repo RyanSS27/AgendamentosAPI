@@ -9,7 +9,8 @@ public class Provider : Person
 {
     public Email Email { get; private set; } = null!;
     public string? CalendarId { get; private set; }
-
+    public bool HasExternalCalendar => !string.IsNullOrWhiteSpace(CalendarId);
+    
     public TimeOnly WorkStartTime { get; private set; }
     public TimeOnly WorkEndTime { get; private set; }
     public string TimeZoneId { get; private set; } = "America/Sao_Paulo";
@@ -39,7 +40,7 @@ public class Provider : Person
         Email = email;
         WorkStartTime = workStartTime;
         WorkEndTime = workEndTime;
-        CalendarId = calendarId;
+        CalendarId = NormalizeCalendarId(calendarId);
         TimeZoneId = resolvedTimeZone;
     }
 
@@ -75,7 +76,7 @@ public class Provider : Person
         Name = name.Trim();
         Cpf = cpf;
         Email = email;
-        CalendarId = calendarId;
+        CalendarId = NormalizeCalendarId(calendarId);
         WorkStartTime = newStart;
         WorkEndTime = newEnd;
 
@@ -143,5 +144,10 @@ public class Provider : Person
     {
         if (string.IsNullOrWhiteSpace(timeZoneId) || !TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out _))
             throw new DomainException($"O fuso horário '{timeZoneId}' é inválido.");
+    }
+    
+    private static string? NormalizeCalendarId(string? calendarId)
+    {
+        return string.IsNullOrWhiteSpace(calendarId) ? null : calendarId.Trim();
     }
 }

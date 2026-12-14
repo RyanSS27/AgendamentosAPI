@@ -36,7 +36,7 @@ public class AppointmentService(
         if (duration.TotalMinutes < 10 || duration.TotalMinutes > MaxAppointmentDurationMinutes)
             throw new DomainException(
                 "A duração da consulta deve ser de no mínimo 10 minutos e no máximo 90 minutos (1:30)");
-        
+
         if (duration.TotalMinutes % 5 != 0)
             throw new DomainException("A duração solicitada deve ser um múltiplo de 5 minutos.");
 
@@ -44,15 +44,12 @@ public class AppointmentService(
         if (provider is null)
             throw new NotFoundException($"Não há um prestador de serviço registrado com Id '{providerId}'.");
 
-        if (provider.CalendarId is null)
-            throw new DomainException("O Id do Calendário do prestador ainda não foi cadastrado.");
-
         var providerToday = DateOnly.FromDateTime(
             TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, provider.GetTimeZone()).DateTime);
 
-        if (startDate < providerToday) 
+        if (startDate < providerToday)
             throw new DomainException("As datas passadas para busca não podem ser datas já ultrapassadas.");
-        
+
         if (endDate.DayNumber - startDate.DayNumber > MaxSearchPeriodDays)
         {
             endDate = startDate.AddDays(MaxSearchPeriodDays);
@@ -61,29 +58,41 @@ public class AppointmentService(
         // Caso o turno seja noturno, GetShiftBoundsUtc já projeta o fim do último turno para o dia seguinte em UTC
         var (searchRangeStartUtc, _) = provider.GetShiftBoundsUtc(startDate);
         var (_, searchRangeEndUtc) = provider.GetShiftBoundsUtc(endDate);
-        
-        var busyPeriods = await calendarService.GetBusyPeriodsAsync(
-            provider.CalendarId, 
-            searchRangeStartUtc, 
-            searchRangeEndUtc); 
-        
-        var responseDays = new List<DailyFreeTime>(); 
-        
-        for (var date = startDate; date <= endDate; date = date.AddDays(1)) 
+
+        // Fonte principal: atendimentos AGENDADOS registrados no sistema (RN0051)
+        var allBusyPeriods = new List<TimePeriod>(
+            await appointmentRepository.GetScheduledPeriodsAsync(provider.Id, searchRangeStartUtc, searchRangeEndUtc));
+
+        // Complementa com a agenda externa apenas se o prestador possuir vínculo configurado (RN0025)
+        if (provider.HasExternalCalendar)
+        {
+            var externalBusyPeriods = await calendarService.GetBusyPeriodsAsync(
+                provider.CalendarId!,
+                searchRangeStartUtc,
+                searchRangeEndUtc);
+
+            allBusyPeriods.AddRange(externalBusyPeriods);
+        }
+
+        // Mescla períodos sobrepostos ou adjacentes (evita duplicidade entre eventos do sistema e da agenda externa)
+        var mergedBusyPeriods = MergeOverlappingPeriods(allBusyPeriods);
+
+        var responseDays = new List<DailyFreeTime>();
+
+        for (var date = startDate; date <= endDate; date = date.AddDays(1))
         {
             // Lista secundária que vai compor o nó do JSON "TimePeriods" de cada dia
             var freePeriodsOfDay = new List<TimePeriod>();
 
             var (startPeriod, shiftEnd) = provider.GetShiftBoundsUtc(date);
 
-            var busyPeriodsOfTheDate = busyPeriods
+            var busyPeriodsOfTheDate = mergedBusyPeriods
                 .Where(p => p.Start < shiftEnd && p.End > startPeriod)
-                .OrderBy(p => p.Start)
                 .ToList();
 
             if (busyPeriodsOfTheDate.Count == 0)
             {
-                freePeriodsOfDay.Add(new TimePeriod(startPeriod, shiftEnd));
+                freePeriodsOfDay.Add(new TimePeriod(startPeriod.ToUniversalTime(), shiftEnd.ToUniversalTime()));
             }
             else
             {
@@ -92,29 +101,28 @@ public class AppointmentService(
                     if (busyPeriod.Start >= startPeriod)
                     {
                         TimeSpan time = busyPeriod.Start - startPeriod;
-                    
+
                         if (time.TotalMinutes >= duration.TotalMinutes)
                         {
-                            freePeriodsOfDay.Add(new TimePeriod(startPeriod, busyPeriod.Start));
+                            freePeriodsOfDay.Add(new TimePeriod(startPeriod.ToUniversalTime(), busyPeriod.Start.ToUniversalTime()));
                         }
                     }
-                    
+
                     if (busyPeriod.End > startPeriod)
                     {
                         startPeriod = busyPeriod.End;
                     }
                 }
 
-                
                 // Essa última verificação deve ocorrer, pois o último período não é analisado no laço
                 if (startPeriod < shiftEnd)
                 {
                     TimeSpan lastGap = shiftEnd - startPeriod;
-                    if (lastGap.TotalMinutes >= duration.TotalMinutes) 
-                        freePeriodsOfDay.Add(new TimePeriod(startPeriod, shiftEnd));
+                    if (lastGap.TotalMinutes >= duration.TotalMinutes)
+                        freePeriodsOfDay.Add(new TimePeriod(startPeriod.ToUniversalTime(), shiftEnd.ToUniversalTime()));
                 }
             }
-            
+
             // Só adiciona o dia à resposta se houver algum horário livre nele
             if (freePeriodsOfDay.Count > 0)
             {
@@ -129,7 +137,7 @@ public class AppointmentService(
     {
         if (appointmentInput.Start is null || appointmentInput.End is null)
             throw new DomainException("Informe a data e o horário de início e término do agendamento.");
-        
+
         var customer = await customerRepository.GetCustomerByIdAsync(appointmentInput.CustomerId);
         if (customer is null)
             throw new NotFoundException($"Não há um cliente registrado com Id '{appointmentInput.CustomerId}'.");
@@ -138,9 +146,6 @@ public class AppointmentService(
         if (provider is null)
             throw new NotFoundException($"Não há um prestador de serviço registrado com Id '{appointmentInput.ProviderId}'.");
 
-        if (string.IsNullOrWhiteSpace(provider.CalendarId))
-            throw new DomainException($"O prestador de serviço {provider.Name} ainda não contém agenda cadastrada.");
-        
         var appointment = new Appointment(
             appointmentInput.ProviderId,
             appointmentInput.CustomerId,
@@ -150,7 +155,7 @@ public class AppointmentService(
             appointmentInput.Status,
             observations: appointmentInput.Observations
         );
-        
+
         switch (appointment.Status)
         {
             case AppointmentStatus.Scheduled:
@@ -161,18 +166,24 @@ public class AppointmentService(
                 var hasDbConflict = await appointmentRepository.HasConflictAsync(provider.Id, customer.Id, appointment.Start, appointment.End);
                 if (hasDbConflict)
                     throw new DomainException("O período informado já possui um agendamento no sistema interno. Consulte os horários livres do prestador e se o cliente já não possui agendamento neste horário.");
-                
-                var ocupacoes = await calendarService.GetBusyPeriodsAsync(provider.CalendarId, appointment.Start, appointment.End);
-                if (ocupacoes.Any())
-                    throw new DomainException("O período informado está ocupado na agenda externa. Consulte os horários livres.");
-                
-                var externalId = await calendarService.CreateEventAsync(provider.CalendarId, appointment);
-                appointment.LinkExternalEvent(externalId);
+
+                if (provider.HasExternalCalendar)
+                {
+                    var ocupacoes = await calendarService.GetBusyPeriodsAsync(provider.CalendarId!, appointment.Start, appointment.End);
+                    if (ocupacoes.Any())
+                        throw new DomainException("O período informado está ocupado na agenda externa. Consulte os horários livres.");
+
+                    var externalId = await calendarService.CreateEventAsync(provider.CalendarId!, appointment);
+                    appointment.LinkExternalEvent(externalId);
+                }
                 break;
 
             case AppointmentStatus.Completed:
-                var completedExternalId = await calendarService.CreateEventAsync(provider.CalendarId, appointment);
-                appointment.LinkExternalEvent(completedExternalId);
+                if (provider.HasExternalCalendar)
+                {
+                    var completedExternalId = await calendarService.CreateEventAsync(provider.CalendarId!, appointment);
+                    appointment.LinkExternalEvent(completedExternalId);
+                }
                 break;
 
             case AppointmentStatus.Canceled:
@@ -183,17 +194,16 @@ public class AppointmentService(
         {
             await appointmentRepository.AddAppointmentAsync(appointment);
         }
-        catch (Exception e)
+        catch (Exception)
         {
-            // caso haja erro no banco, ele tenta deletar o evento criado na agenda externa
-            if (!string.IsNullOrEmpty(appointment.ExternalEventId))
-                await calendarService.CancelEventAsync(provider.CalendarId, appointment.ExternalEventId);
+            // Caso haja erro no banco, tenta deletar o evento criado na agenda externa
+            if (provider.HasExternalCalendar && !string.IsNullOrEmpty(appointment.ExternalEventId))
+                await calendarService.CancelEventAsync(provider.CalendarId!, appointment.ExternalEventId);
             throw;
         }
-        
+
         return AppointmentOutDto.FromEntity(appointment);
     }
-    
 
     public async Task<AppointmentOutDto> UpdateAppointmentAsync(Guid appointmentId, AppointmentUpdateDto appointmentUpdate)
     {
@@ -201,23 +211,41 @@ public class AppointmentService(
         if (appointment is null)
             throw new NotFoundException($"Não foi possível encontrar o agendamento de Id '{appointmentId}'.");
 
-        
-        appointment.UpdateDetails(appointmentUpdate.Title, appointmentUpdate.Observations); // não está reconhecendo os atributos
-
+        appointment.UpdateDetails(appointmentUpdate.Title, appointmentUpdate.Observations);
 
         if (!string.IsNullOrWhiteSpace(appointment.ExternalEventId))
         {
             var provider = await providerRepository.GetProviderByIdAsync(appointment.ProviderId);
-
             if (provider is null)
                 throw new NotFoundException($"Não há um prestador de serviço registrado com Id '{appointment.ProviderId}'.");
-            
-            if (string.IsNullOrWhiteSpace(provider.CalendarId))
-                throw new DomainException("O calendar id do prestador não está consta para o atualizar o evento na agenda externa.");
-            
-            await calendarService.UpdateEventAsync(provider.CalendarId, appointment);
+
+            if (provider.HasExternalCalendar)
+                await calendarService.UpdateEventAsync(provider.CalendarId!, appointment);
         }
-        
+
+        await appointmentRepository.UpdateAppointmentAsync(appointment);
+
+        return AppointmentOutDto.FromEntity(appointment);
+    }
+
+    public async Task<AppointmentOutDto> CancelAppointmentAsync(Guid appointmentId)
+    {
+        var appointment = await appointmentRepository.GetAppointmentByIdAsync(appointmentId);
+        if (appointment is null)
+            throw new NotFoundException($"Não foi possível encontrar o agendamento de Id '{appointmentId}'.");
+
+        appointment.Cancel();
+
+        if (!string.IsNullOrWhiteSpace(appointment.ExternalEventId))
+        {
+            var provider = await providerRepository.GetProviderByIdAsync(appointment.ProviderId);
+            if (provider is null)
+                throw new NotFoundException($"Não há um prestador de serviço registrado com Id '{appointment.ProviderId}'.");
+
+            if (provider.HasExternalCalendar)
+                await calendarService.CancelEventAsync(provider.CalendarId!, appointment.ExternalEventId);
+        }
+
         await appointmentRepository.UpdateAppointmentAsync(appointment);
 
         return AppointmentOutDto.FromEntity(appointment);
@@ -228,31 +256,6 @@ public class AppointmentService(
         var appointment = await appointmentRepository.GetAppointmentByIdAsync(appointmentId);
         if (appointment is null)
             throw new NotFoundException($"Não foi possível encontrar o agendamento de Id '{appointmentId}'.");
-
-        return AppointmentOutDto.FromEntity(appointment);
-    }
-
-    public async Task<AppointmentOutDto> CancelAppointmentAsync(Guid appointmentId)
-    {
-        var appointment = await appointmentRepository.GetAppointmentByIdAsync(appointmentId);
-        if (appointment is null)
-            throw new NotFoundException($"Não foi possível encontrar o agendamento de Id '{appointmentId}'.");
-        
-        appointment.Cancel();
-        
-        if (!string.IsNullOrWhiteSpace(appointment.ExternalEventId))
-        {
-            var provider = await providerRepository.GetProviderByIdAsync(appointment.ProviderId);
-            if (provider is null)
-                throw new NotFoundException($"Não há um prestador de serviço registrado com Id '{appointment.ProviderId}'.");
-            
-            if (string.IsNullOrWhiteSpace(provider.CalendarId))
-                throw new DomainException("O calendar id do prestador não está consta para o atualizar o evento na agenda externa.");
-            
-            await calendarService.CancelEventAsync(provider.CalendarId, appointment.ExternalEventId);
-        }
-        
-        await appointmentRepository.UpdateAppointmentAsync(appointment);
 
         return AppointmentOutDto.FromEntity(appointment);
     }
@@ -290,6 +293,40 @@ public class AppointmentService(
             pagedAppointments.Page,
             pagedAppointments.PageSize
         );
+    }
+    
+    private static List<TimePeriod> MergeOverlappingPeriods(IEnumerable<TimePeriod> periods)
+    {
+        var ordered = periods
+            .Select(p => new TimePeriod(p.Start.ToUniversalTime(), p.End.ToUniversalTime()))
+            .Where(p => p.End > p.Start)
+            .OrderBy(p => p.Start)
+            .ThenBy(p => p.End)
+            .ToList();
+
+        if (ordered.Count == 0)
+            return [];
+
+        var merged = new List<TimePeriod>(ordered.Count) { ordered[0] };
+
+        for (var i = 1; i < ordered.Count; i++)
+        {
+            var current = ordered[i];
+            var last = merged[^1];
+
+            // Se o período atual sobrepõe ou encosta no anterior, unifica em um único bloco contínuo
+            if (current.Start <= last.End)
+            {
+                var maxEnd = current.End > last.End ? current.End : last.End;
+                merged[^1] = last with { End = maxEnd };
+            }
+            else
+            {
+                merged.Add(current);
+            }
+        }
+
+        return merged;
     }
 
     // apenas para testes:

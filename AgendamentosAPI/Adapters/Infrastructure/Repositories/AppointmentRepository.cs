@@ -1,6 +1,7 @@
 using AgendamentosAPI.Domain.Entities;
 using AgendamentosAPI.Domain.Entities.Enums;
 using AgendamentosAPI.Domain.Ports.RepositoryPorts;
+using AgendamentosAPI.Domain.Ports.ServicePorts;
 using AgendamentosAPI.Dtos.Appointments;
 using AgendamentosAPI.Dtos.Appointments.Filters;
 using Microsoft.EntityFrameworkCore;
@@ -84,6 +85,26 @@ public class AppointmentRepository(ApplicationDbContext context) : IAppointmentR
                 a.Status == AppointmentStatus.Scheduled && 
                 a.Start < utcEnd && 
                 a.End > utcStart);
+    }
+    
+    public async Task<IReadOnlyCollection<TimePeriod>> GetScheduledPeriodsAsync(
+        Guid providerId,
+        DateTimeOffset startUtc,
+        DateTimeOffset endUtc)
+    {
+        var utcStart = startUtc.ToUniversalTime();
+        var utcEnd = endUtc.ToUniversalTime();
+
+        return await context.Appointments
+            .AsNoTracking()
+            .Where(a =>
+                a.ProviderId == providerId &&
+                a.Status == AppointmentStatus.Scheduled &&
+                a.Start < utcEnd &&
+                a.End > utcStart)
+            .OrderBy(a => a.Start)
+            .Select(a => new TimePeriod(a.Start.ToUniversalTime(), a.End.ToUniversalTime()))
+            .ToListAsync();
     }
 
     // Apenas para testes:
