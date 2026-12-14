@@ -34,6 +34,7 @@ builder.Services.AddScoped<IAppointmentService, AppointmentService>();
 // Registra o Provider de Token e o Adapter do Calendar
 builder.Services.AddScoped<IGoogleTokenProvider, GoogleServiceAccountTokenProvider>();
 builder.Services.AddScoped<ICalendarIntegrationService, GoogleCalendarService>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {

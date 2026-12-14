@@ -14,7 +14,8 @@ public class AppointmentService(
     IProviderRepository providerRepository,
     ICustomerRepository customerRepository,
     IAppointmentRepository appointmentRepository,
-    ICalendarIntegrationService calendarService) : IAppointmentService
+    ICalendarIntegrationService calendarService,
+    TimeProvider timeProvider) : IAppointmentService
 {
     private const int MaxSearchPeriodDays = 42;
     private const int MaxAppointmentDurationMinutes = 90;
@@ -44,8 +45,9 @@ public class AppointmentService(
         if (provider is null)
             throw new NotFoundException($"Não há um prestador de serviço registrado com Id '{providerId}'.");
 
+        var nowUtc = timeProvider.GetUtcNow();
         var providerToday = DateOnly.FromDateTime(
-            TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, provider.GetTimeZone()).DateTime);
+            TimeZoneInfo.ConvertTime(nowUtc, provider.GetTimeZone()).DateTime);
 
         if (startDate < providerToday)
             throw new DomainException("As datas passadas para busca não podem ser datas já ultrapassadas.");
@@ -75,6 +77,8 @@ public class AppointmentService(
         // Mescla períodos sobrepostos ou adjacentes entre sistema e agenda externa
         var mergedBusyPeriods = MergeOverlappingPeriods(allBusyPeriods);
 
+        var roundedNowUtc = RoundUpToNextFiveMinutes(nowUtc);
+
         var responseDays = new List<DailyFreeTime>();
 
         for (var date = startDate; date <= endDate; date = date.AddDays(1))
@@ -83,6 +87,15 @@ public class AppointmentService(
             var freePeriodsOfDay = new List<TimePeriod>();
 
             var (startPeriod, shiftEnd) = provider.GetShiftBoundsUtc(date);
+
+            // No dia vigente, descarta horários passados arredondando o instante atual para o próximo múltiplo de 5 min
+            if (date == providerToday && roundedNowUtc > startPeriod)
+            {
+                startPeriod = roundedNowUtc;
+            }
+
+            if (shiftEnd - startPeriod < duration)
+                continue;
 
             var busyPeriodsOfTheDate = mergedBusyPeriods
                 .Where(p => p.Start < shiftEnd && p.End > startPeriod)
@@ -130,6 +143,7 @@ public class AppointmentService(
 
         return new FreeSlotsResponse(responseDays.AsReadOnly());
     }
+    
     public async Task<AppointmentOutDto> AddAppointmentAsync(AppointmentInputDto appointmentInput)
     {
         if (appointmentInput.Start is null || appointmentInput.End is null)
@@ -321,6 +335,16 @@ public class AppointmentService(
         return totalDays > MaxSearchPeriodDays
             ? startDate.AddDays(MaxSearchPeriodDays - 1)
             : endDate;
+    }
+    
+    private static DateTimeOffset RoundUpToNextFiveMinutes(DateTimeOffset dateTime)
+    {
+        var fiveMinutesTicks = TimeSpan.FromMinutes(5).Ticks;
+        var remainder = dateTime.Ticks % fiveMinutesTicks;
+
+        return remainder == 0
+            ? dateTime
+            : new DateTimeOffset(dateTime.Ticks + (fiveMinutesTicks - remainder), dateTime.Offset);
     }
 
     // apenas para testes:
