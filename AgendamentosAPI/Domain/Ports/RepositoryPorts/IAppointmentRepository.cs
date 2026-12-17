@@ -14,7 +14,9 @@ public interface IAppointmentRepository
     Task<PagedResult<Appointment>> SearchAppointmentsAsync(AppointmentFilter filter);
     Task<bool> HasConflictAsync(Guid providerId, Guid customerId, DateTimeOffset start, DateTimeOffset end);
     Task<IReadOnlyCollection<TimePeriod>> GetScheduledPeriodsAsync(Guid providerId, DateTimeOffset startUtc, DateTimeOffset endUtc);
-
+    Task<PagedResult<AppointmentSummaryDto>> GetPendingScheduledByCustomerAsync(Guid customerId, int limit);
+    Task<PagedResult<AppointmentSummaryDto>> GetPendingScheduledByProviderAsync(Guid providerId, int limit);
+    
     // Apenas para testes
     Task DeleteAppointmentAsync(Appointment appointment);
 }

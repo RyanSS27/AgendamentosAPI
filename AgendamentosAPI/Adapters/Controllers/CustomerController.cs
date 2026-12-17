@@ -26,6 +26,20 @@ public class CustomerController(ICustomerService customerService) : ControllerBa
     {
         return Ok(await customerService.UpdateCustomerAsync(id, input));
     }
+    
+    [HttpPatch("{id:guid}/activate")]
+    public async Task<ActionResult<CustomerOutDto>> ActivateCustomer(Guid id)
+    {
+        var updatedCustomer = await customerService.ActivateCustomerAsync(id);
+        return Ok(updatedCustomer);
+    }
+
+    [HttpPatch("{id:guid}/inactivate")]
+    public async Task<ActionResult<CustomerOutDto>> InactivateCustomer(Guid id)
+    {
+        var updatedCustomer = await customerService.InactivateCustomerAsync(id);
+        return Ok(updatedCustomer);
+    }
 
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> DeleteCustomer(Guid id)

@@ -3,11 +3,14 @@ using AgendamentosAPI.Domain.Entities.ValueObjects;
 using AgendamentosAPI.Domain.Exceptions;
 using AgendamentosAPI.Domain.Helpers;
 using AgendamentosAPI.Domain.Ports;
+using AgendamentosAPI.Domain.Ports.RepositoryPorts;
 using AgendamentosAPI.Domain.Ports.ServicePorts;
 using AgendamentosAPI.Dtos.ServiceProvider;
 
 namespace AgendamentosAPI.Domain.Services;
-public class ProviderService(IProviderRepository repository) : IProviderService
+public class ProviderService(
+    IProviderRepository repository,
+    IAppointmentRepository appointmentRepository) : IProviderService
 {
     public async Task<ProviderOutDto> AddProviderAsync(ProviderInpDto input)
     {
@@ -57,6 +60,64 @@ public class ProviderService(IProviderRepository repository) : IProviderService
         );
 
         await repository.UpdateProviderAsync(provider);
+        return ProviderOutDto.FromEntity(provider);
+    }
+    
+    public async Task<ProviderOutDto> ActivateProviderAsync(Guid id)
+    {
+        var provider = await repository.GetProviderByIdAsync(id);
+        if (provider is null)
+        {
+            throw new NotFoundException($"Prestador de serviço de id '{id}' não encontrado.");
+        }
+
+        provider.ActiveAccount();
+        await repository.UpdateProviderAsync(provider);
+
+        return ProviderOutDto.FromEntity(provider);
+    }
+
+    public async Task<ProviderOutDto> InactivateProviderAsync(Guid id)
+    {
+        var provider = await repository.GetProviderByIdAsync(id);
+        if (provider is null)
+        {
+            throw new NotFoundException($"Prestador de serviço de id '{id}' não encontrado.");
+        }
+
+        if (!provider.IsActive)
+        {
+            return ProviderOutDto.FromEntity(provider);
+        }
+
+        var pending = await appointmentRepository.GetPendingScheduledByProviderAsync(
+            provider.Id,
+            PaginationDefaults.MaxPageSize);
+
+        if (pending.TotalCount > 0)
+        {
+            string message;
+            if (pending.TotalCount == 1)
+            {
+                message = "Não é possível inativar o prestador enquanto houver 1 agendamento pendente (Scheduled). Cancele ou conclua manualmente antes de inativar.";
+            }
+            else
+            {
+                message = $"Não é possível inativar o prestador enquanto houver {pending.TotalCount} agendamentos pendentes (Scheduled). Cancele ou conclua cada um manualmente antes de inativar.";
+            }
+
+            var details = new Dictionary<string, object?>
+            {
+                ["totalPending"] = pending.TotalCount,
+                ["pendingAppointments"] = pending.Items
+            };
+
+            throw new ConflictException(message, details);
+        }
+
+        provider.InactiveAccount();
+        await repository.UpdateProviderAsync(provider);
+
         return ProviderOutDto.FromEntity(provider);
     }
 

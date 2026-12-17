@@ -8,6 +8,8 @@ public interface ICustomerService
     Task<CustomerOutDto> GetCustomerByIdAsync(Guid id);
     Task<CustomerOutDto> UpdateCustomerAsync(Guid id, CustomerInputDto customerInput);
     Task<List<CustomerSummaryOutDto>> ListCustomersAsync(int? limit);
+    Task<CustomerOutDto> ActivateCustomerAsync(Guid id);
+    Task<CustomerOutDto> InactivateCustomerAsync(Guid id);
     
     // Apenas para testes:
     Task DeleteCustomerAsync(Guid id);

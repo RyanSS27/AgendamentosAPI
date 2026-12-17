@@ -26,6 +26,21 @@ public class ProviderController(IProviderService providerService) : ControllerBa
     {
         return Ok(await providerService.UpdateProviderAsync(id, inp));
     }
+    
+    [HttpPatch("{id:guid}/activate")]
+    public async Task<ActionResult<ProviderOutDto>> ActivateProvider(Guid id)
+    {
+        var updatedProvider = await providerService.ActivateProviderAsync(id);
+        return Ok(updatedProvider);
+    }
+
+    [HttpPatch("{id:guid}/inactivate")]
+    public async Task<ActionResult<ProviderOutDto>> InactivateProvider(Guid id)
+    {
+        var updatedProvider = await providerService.InactivateProviderAsync(id);
+        return Ok(updatedProvider);
+    }
+
 
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> DeleteProvider(Guid id)

@@ -1,5 +1,6 @@
 using AgendamentosAPI.Domain.Entities;
 using AgendamentosAPI.Domain.Entities.Enums;
+using AgendamentosAPI.Domain.Helpers;
 using AgendamentosAPI.Domain.Ports.RepositoryPorts;
 using AgendamentosAPI.Domain.Ports.ServicePorts;
 using AgendamentosAPI.Dtos.Appointments;
@@ -105,6 +106,78 @@ public class AppointmentRepository(ApplicationDbContext context) : IAppointmentR
             .OrderBy(a => a.Start)
             .Select(a => new TimePeriod(a.Start.ToUniversalTime(), a.End.ToUniversalTime()))
             .ToListAsync();
+    }
+    
+    public async Task<PagedResult<AppointmentSummaryDto>> GetPendingScheduledByCustomerAsync(
+        Guid customerId,
+        int limit)
+    {
+        var query = context.Appointments
+            .AsNoTracking()
+            .Where(a => a.CustomerId == customerId && a.Status == AppointmentStatus.Scheduled);
+
+        return await GetPendingScheduledAsync(query, limit);
+    }
+
+    public async Task<PagedResult<AppointmentSummaryDto>> GetPendingScheduledByProviderAsync(
+        Guid providerId,
+        int limit)
+    {
+        var query = context.Appointments
+            .AsNoTracking()
+            .Where(a => a.ProviderId == providerId && a.Status == AppointmentStatus.Scheduled);
+
+        return await GetPendingScheduledAsync(query, limit);
+    }
+
+    private static async Task<PagedResult<AppointmentSummaryDto>> GetPendingScheduledAsync(
+        IQueryable<Appointment> query,
+        int limit)
+    {
+        int normalizedLimit = PaginationDefaults.NormalizePageSize(limit);
+        int totalCount = await query.CountAsync();
+
+        if (totalCount == 0)
+        {
+            return new PagedResult<AppointmentSummaryDto>(
+                new List<AppointmentSummaryDto>(),
+                0,
+                PaginationDefaults.DefaultPage,
+                normalizedLimit
+            );
+        }
+
+        var rawItems = await query
+            .OrderBy(a => a.Start)
+            .Take(normalizedLimit)
+            .Select(a => new
+            {
+                a.Id,
+                a.AppointmentTitle,
+                a.Start,
+                a.End,
+                a.Status
+            })
+            .ToListAsync();
+
+        var items = new List<AppointmentSummaryDto>(rawItems.Count);
+        foreach (var item in rawItems)
+        {
+            items.Add(new AppointmentSummaryDto(
+                item.Id,
+                item.AppointmentTitle,
+                item.Start.ToUniversalTime(),
+                item.End.ToUniversalTime(),
+                item.Status
+            ));
+        }
+
+        return new PagedResult<AppointmentSummaryDto>(
+            items,
+            totalCount,
+            PaginationDefaults.DefaultPage,
+            normalizedLimit
+        );
     }
 
     // Apenas para testes:
