@@ -88,7 +88,7 @@ namespace AgendamentosAPI.Migrations
                     b.ToTable("Customers");
                 });
 
-            modelBuilder.Entity("AgendamentosAPI.Domain.Entities.ServiceProvider", b =>
+            modelBuilder.Entity("AgendamentosAPI.Domain.Entities.Provider", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -102,6 +102,7 @@ namespace AgendamentosAPI.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("Email")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<bool>("IsActive")
@@ -123,7 +124,7 @@ namespace AgendamentosAPI.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("ServiceProviders");
+                    b.ToTable("ServiceProviders", (string)null);
                 });
 #pragma warning restore 612, 618
         }

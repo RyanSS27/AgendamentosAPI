@@ -1,3 +1,4 @@
+using System.Net;
 using AgendamentosAPI.Domain.Entities;
 using AgendamentosAPI.Domain.Ports;
 using AgendamentosAPI.Domain.Ports.ServicePorts;
@@ -52,7 +53,7 @@ public class GoogleCalendarService : ICalendarIntegrationService
 
         var requestBody = new
         {
-            summary = "Consulta Agendada",
+            summary = appointment.AppointmentTitle,
             description = appointment.Observations,
             start = new { dateTime = appointment.Start.ToString("O") },
             end = new { dateTime = appointment.End.ToString("O") }
@@ -72,6 +73,7 @@ public class GoogleCalendarService : ICalendarIntegrationService
 
         var requestBody = new
         {
+            summary = appointment.AppointmentTitle,
             description = appointment.Observations,
             start = new { dateTime = appointment.Start.ToString("O") },
             end = new { dateTime = appointment.End.ToString("O") }
@@ -86,9 +88,11 @@ public class GoogleCalendarService : ICalendarIntegrationService
     public async Task CancelEventAsync(string calendarId, string externalEventId)
     {
         var token = await _tokenProvider.GetAccessTokenAsync();
-
+        
+        // trata como sucesso 404 NotFound ou 410 Gone, caso já tenha sido deletado antes externamente
         await $"{BaseUrl}/calendars/{calendarId}/events/{externalEventId}"
             .WithOAuthBearerToken(token)
+            .AllowHttpStatus((int)HttpStatusCode.NotFound, (int)HttpStatusCode.Gone)
             .DeleteAsync();
     }
 }

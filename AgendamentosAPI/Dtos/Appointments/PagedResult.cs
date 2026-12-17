@@ -1,7 +1,7 @@
 namespace AgendamentosAPI.Dtos.Appointments;
 
 public record PagedResult<T>(
-    IEnumerable<T> Items,
+    IReadOnlyCollection<T> Items,
     int TotalCount,
     int Page,
     int PageSize

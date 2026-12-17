@@ -27,13 +27,14 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 
 builder.Services.AddScoped<ICustomerRepository, CustomerRepository>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
-builder.Services.AddScoped<IServiceProviderRepository, ServiceProviderRepository>();
-builder.Services.AddScoped<IServiceProviderService, ServiceProviderService>();
+builder.Services.AddScoped<IProviderRepository, ProviderRepository>();
+builder.Services.AddScoped<IProviderService, ProviderService>();
 builder.Services.AddScoped<IAppointmentRepository, AppointmentRepository>();
 builder.Services.AddScoped<IAppointmentService, AppointmentService>();
 // Registra o Provider de Token e o Adapter do Calendar
 builder.Services.AddScoped<IGoogleTokenProvider, GoogleServiceAccountTokenProvider>();
 builder.Services.AddScoped<ICalendarIntegrationService, GoogleCalendarService>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {

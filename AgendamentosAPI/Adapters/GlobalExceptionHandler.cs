@@ -16,7 +16,7 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
         var traceId = Activity.Current?.Id ?? httpContext.TraceIdentifier;
 
         // Loga erros críticos com o traceId para rastreabilidade, mas não expõe ao cliente
-        if (exception is not (NotFoundException or DomainException or BadHttpRequestException))
+        if (exception is not (NotFoundException or DomainException or ConflictException or BadHttpRequestException))
         {
             logger.LogError(exception, "Erro não tratado capturado. TraceId: {TraceId}", traceId);
         }
@@ -31,6 +31,11 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
             DomainException ex => (
                 StatusCodes.Status400BadRequest,
                 "Regra de negócio violada",
+                ex.Message
+            ),
+            ConflictException ex => (
+                StatusCodes.Status409Conflict,
+                "Conflito de regra de negócio",
                 ex.Message
             ),
             BadHttpRequestException => (
@@ -63,6 +68,14 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
                 ["traceId"] = traceId
             }
         };
+
+        if (exception is ConflictException conflictException)
+        {
+            foreach (var entry in conflictException.Details)
+            {
+                problemDetails.Extensions[entry.Key] = entry.Value;
+            }
+        }
 
         await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
 

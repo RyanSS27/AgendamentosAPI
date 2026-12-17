@@ -1,6 +1,5 @@
 using AgendamentosAPI.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
-using ServiceProvider = AgendamentosAPI.Domain.Entities.ServiceProvider;
 
 namespace AgendamentosAPI.Adapters.Infrastructure.Repositories;
 
@@ -10,7 +9,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     // que essa conexão deva ter
     
     public DbSet<Customer> Customers { get; set; }
-    public DbSet<ServiceProvider> ServiceProviders { get; set; }
+    public DbSet<Provider> ServiceProviders { get; set; }
     public DbSet<Appointment> Appointments { get; set; }
     
     protected override void OnModelCreating(ModelBuilder modelBuilder)
