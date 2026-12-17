@@ -1,0 +1,32 @@
+@startuml
+left to right direction
+
+actor "Gestor de Agenda" as Gestor
+actor "Prestador de Serviço" as Prestador
+actor "Cliente" as Cliente
+actor "Google Calendar" as GCal <<Sistema>>
+
+rectangle "Sistema de Agendamentos" {
+    usecase "<<crud>>\nManter Clientes" as UC_Clientes
+    usecase "<<crud>>\nManter Prestadores" as UC_Prestadores
+    usecase "Visualizar Agenda\nde Compromissos" as UC_Visualizar
+    usecase "Consultar Disponibilidade" as UC_Disponibilidade
+    usecase "Gerenciar Atendimentos" as UC_Atendimentos
+    usecase "Sincronizar Agenda Externa" as UC_Sync
+}
+
+Gestor -- UC_Clientes
+Gestor -- UC_Prestadores
+Gestor -- UC_Visualizar
+Gestor -- UC_Disponibilidade
+Gestor -- UC_Atendimentos
+
+Prestador -down- UC_Visualizar : Consome
+UC_Atendimentos -down- Cliente : Solicita
+
+UC_Disponibilidade .right.> UC_Atendimentos : <<extend>>
+UC_Atendimentos .right.> UC_Sync : <<include>>
+
+UC_Sync -- GCal
+@enduml
+
