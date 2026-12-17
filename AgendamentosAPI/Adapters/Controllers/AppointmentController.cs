@@ -10,6 +10,16 @@ namespace AgendamentosAPI.Adapters.Controllers;
 [Route("/appointment")]
 public class AppointmentController(IAppointmentService appointmentService) : ControllerBase
 {
+    [HttpGet("provider/{providerId:guid}/busy-slots")]
+    public async Task<ActionResult<BusySlotsResponse>> GetBusyPeriodsSlots(
+        Guid providerId,
+        [FromQuery] DateOnly startDate,
+        [FromQuery] DateOnly endDate)
+    {
+        var result = await appointmentService.GetBusyPeriodsSlotsAsync(providerId, startDate, endDate);
+        return Ok(result);
+    }
+    
     [HttpGet("provider/{providerId:Guid}/free-slots")]
     public async Task<IActionResult> GetFreePeriodsSlots(Guid providerId, DateOnly start, DateOnly end, TimeSpan duration)
     {

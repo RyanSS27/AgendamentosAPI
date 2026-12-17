@@ -19,10 +19,67 @@ public class AppointmentService(
 {
     private const int MaxSearchPeriodDays = 42;
     private const int MaxAppointmentDurationMinutes = 90;
-    
-    public Task<IReadOnlyCollection<TimePeriod>> GetBusyPeriodsSlotsAsync(Guid providerId, DateOnly start, DateOnly end)
+
+    public async Task<BusySlotsResponse> GetBusyPeriodsSlotsAsync(
+        Guid providerId,
+        DateOnly startDate,
+        DateOnly endDate)
     {
-        throw new NotImplementedException();
+        if (startDate > endDate)
+        {
+            throw new DomainException("A data de início não pode ser maior que a data de termino para a busca.");
+        }
+
+        var provider = await providerRepository.GetProviderByIdAsync(providerId);
+        if (provider is null)
+        {
+            throw new NotFoundException($"Não há um prestador de serviço registrado com Id '{providerId}'.");
+        }
+
+        endDate = ClampSearchEndDate(startDate, endDate);
+
+        var mergedBusyPeriods = await LoadMergedBusyPeriodsAsync(provider, startDate, endDate);
+        var responseDays = new List<DailyBusyTime>();
+
+        for (var date = startDate; date <= endDate; date = date.AddDays(1))
+        {
+            var busyPeriodsOfDay = new List<TimePeriod>();
+            var (shiftStart, shiftEnd) = provider.GetShiftBoundsUtc(date);
+
+            foreach (var busyPeriod in mergedBusyPeriods)
+            {
+                if (busyPeriod.Start >= shiftEnd || busyPeriod.End <= shiftStart)
+                {
+                    continue;
+                }
+
+                DateTimeOffset clippedStart = busyPeriod.Start;
+                if (clippedStart < shiftStart)
+                {
+                    clippedStart = shiftStart;
+                }
+
+                DateTimeOffset clippedEnd = busyPeriod.End;
+                if (clippedEnd > shiftEnd)
+                {
+                    clippedEnd = shiftEnd;
+                }
+
+                if (clippedEnd > clippedStart)
+                {
+                    busyPeriodsOfDay.Add(new TimePeriod(
+                        clippedStart.ToUniversalTime(),
+                        clippedEnd.ToUniversalTime()));
+                }
+            }
+
+            if (busyPeriodsOfDay.Count > 0)
+            {
+                responseDays.Add(new DailyBusyTime(date, busyPeriodsOfDay.AsReadOnly()));
+            }
+        }
+
+        return new BusySlotsResponse(responseDays.AsReadOnly());
     }
 
     public async Task<FreeSlotsResponse> GetFreePeriodsSlotsAsync(
@@ -55,27 +112,7 @@ public class AppointmentService(
         // Limita o período de busca a no máximo 42 dias inclusivos. 
         endDate = ClampSearchEndDate(startDate, endDate); // ClampSearchEndDate = DataFinalDaBusca
 
-        // Caso o turno seja noturno, GetShiftBoundsUtc já projeta o fim do último turno para o dia seguinte em UTC
-        var (searchRangeStartUtc, _) = provider.GetShiftBoundsUtc(startDate);
-        var (_, searchRangeEndUtc) = provider.GetShiftBoundsUtc(endDate);
-
-        
-        var allBusyPeriods = new List<TimePeriod>(
-            await appointmentRepository.GetScheduledPeriodsAsync(provider.Id, searchRangeStartUtc, searchRangeEndUtc));
-
-        // Se o prestador possuir agenda externa, tenta complementar 
-        if (provider.HasExternalCalendar)
-        {
-            var externalBusyPeriods = await calendarService.GetBusyPeriodsAsync(
-                provider.CalendarId!,
-                searchRangeStartUtc,
-                searchRangeEndUtc);
-
-            allBusyPeriods.AddRange(externalBusyPeriods);
-        }
-
-        // Mescla períodos sobrepostos ou adjacentes entre sistema e agenda externa
-        var mergedBusyPeriods = MergeOverlappingPeriods(allBusyPeriods);
+        var mergedBusyPeriods = await LoadMergedBusyPeriodsAsync(provider, startDate, endDate);
 
         var roundedNowUtc = RoundUpToNextFiveMinutes(nowUtc);
 
@@ -143,7 +180,7 @@ public class AppointmentService(
 
         return new FreeSlotsResponse(responseDays.AsReadOnly());
     }
-    
+
     public async Task<AppointmentOutDto> AddAppointmentAsync(AppointmentInputDto appointmentInput)
     {
         if (appointmentInput.Start is null || appointmentInput.End is null)
@@ -244,13 +281,12 @@ public class AppointmentService(
         var appointment = await appointmentRepository.GetAppointmentByIdAsync(appointmentId);
         if (appointment is null)
             throw new NotFoundException($"Não foi possível encontrar o agendamento de Id '{appointmentId}'.");
-        
+
         if (appointment.Status == AppointmentStatus.Canceled)
             return AppointmentOutDto.FromEntity(appointment);
 
         appointment.Cancel();
-        
-        
+
         if (!string.IsNullOrWhiteSpace(appointment.ExternalEventId))
         {
             var provider = await providerRepository.GetProviderByIdAsync(appointment.ProviderId);
@@ -265,7 +301,7 @@ public class AppointmentService(
 
         return AppointmentOutDto.FromEntity(appointment);
     }
-    
+
     public async Task<AppointmentOutDto> GetAppointmentByIdAsync(Guid appointmentId)
     {
         var appointment = await appointmentRepository.GetAppointmentByIdAsync(appointmentId);
@@ -274,7 +310,7 @@ public class AppointmentService(
 
         return AppointmentOutDto.FromEntity(appointment);
     }
-    
+
     public async Task<PagedResult<AppointmentOutDto>> SearchAppointmentAsync(AppointmentFilter filter)
     {
         // Cria um novo record higienizado copiando os demais valores (non-destructive mutation)
@@ -298,7 +334,34 @@ public class AppointmentService(
             pagedAppointments.PageSize
         );
     }
-    
+
+    private async Task<List<TimePeriod>> LoadMergedBusyPeriodsAsync(
+        Provider provider,
+        DateOnly startDate,
+        DateOnly endDate)
+    {
+        // Caso o turno seja noturno, GetShiftBoundsUtc já projeta o fim do último turno para o dia seguinte em UTC
+        var (searchRangeStartUtc, _) = provider.GetShiftBoundsUtc(startDate);
+        var (_, searchRangeEndUtc) = provider.GetShiftBoundsUtc(endDate);
+
+        var allBusyPeriods = new List<TimePeriod>(
+            await appointmentRepository.GetScheduledPeriodsAsync(provider.Id, searchRangeStartUtc, searchRangeEndUtc));
+
+        // Se o prestador possuir agenda externa, tenta complementar 
+        if (provider.HasExternalCalendar)
+        {
+            var externalBusyPeriods = await calendarService.GetBusyPeriodsAsync(
+                provider.CalendarId!,
+                searchRangeStartUtc,
+                searchRangeEndUtc);
+
+            allBusyPeriods.AddRange(externalBusyPeriods);
+        }
+
+        // Mescla períodos sobrepostos ou adjacentes entre sistema e agenda externa
+        return MergeOverlappingPeriods(allBusyPeriods);
+    }
+
     private static List<TimePeriod> MergeOverlappingPeriods(IEnumerable<TimePeriod> periods)
     {
         var ordered = periods
@@ -332,7 +395,7 @@ public class AppointmentService(
 
         return merged;
     }
-    
+
     private static DateOnly ClampSearchEndDate(DateOnly startDate, DateOnly endDate)
     {
         var totalDays = endDate.DayNumber - startDate.DayNumber + 1;
@@ -340,7 +403,7 @@ public class AppointmentService(
             ? startDate.AddDays(MaxSearchPeriodDays - 1)
             : endDate;
     }
-    
+
     private static DateTimeOffset RoundUpToNextFiveMinutes(DateTimeOffset dateTime)
     {
         var fiveMinutesTicks = TimeSpan.FromMinutes(5).Ticks;
