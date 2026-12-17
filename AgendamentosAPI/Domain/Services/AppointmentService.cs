@@ -201,12 +201,23 @@ public class AppointmentService(
             appointmentInput.End.Value,
             appointmentInput.Title,
             appointmentInput.Status,
-            observations: appointmentInput.Observations
+            observations: appointmentInput.Observations,
+            utcNow: timeProvider.GetUtcNow()
         );
 
         switch (appointment.Status)
         {
             case AppointmentStatus.Scheduled:
+                if (!customer.IsActive)
+                {
+                    throw new DomainException("Não é possível realizar um agendamento para um cliente inativo.");
+                }
+
+                if (!provider.IsActive)
+                {
+                    throw new DomainException("Não é possível realizar um agendamento para um prestador de serviço inativo.");
+                }
+
                 if (!provider.IsWithinWorkingHours(appointment.Start, appointment.End))
                     throw new DomainException("O horário informado está fora do expediente de atendimento do prestador.");
 
