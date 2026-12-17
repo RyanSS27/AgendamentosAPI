@@ -208,6 +208,8 @@ public class AppointmentService(
         switch (appointment.Status)
         {
             case AppointmentStatus.Scheduled:
+                // também tenho que salvar a data de inativação, para não se poder registrar agendamentos
+                // passados que aconteceram depois da inativação
                 if (!customer.IsActive)
                 {
                     throw new DomainException("Não é possível realizar um agendamento para um cliente inativo.");
