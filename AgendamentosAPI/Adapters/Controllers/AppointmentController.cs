@@ -19,15 +19,16 @@ public class AppointmentController(IAppointmentService appointmentService) : Con
     [HttpGet]
     public async Task<IActionResult> Search([FromQuery] SearchAppointmentsRequest request)
     {
-        var filter = new AppointmentFilter(
-            ProviderId: request.ProviderId,
-            CustomerId: request.CustomerId,
-            Status: request.Status,
-            PeriodStart: request.PeriodStart,
-            PeriodEnd: request.PeriodEnd,
-            Page: request.Page,
-            PageSize: request.PageSize
-        );
+        var filter = new AppointmentFilter
+        {
+            ProviderId = request.ProviderId,
+            CustomerId = request.CustomerId,
+            Status = request.Status,
+            PeriodStart = request.PeriodStart,
+            PeriodEnd = request.PeriodEnd,
+            Page = request.Page,
+            PageSize = request.PageSize
+        };
 
         return Ok(await appointmentService.SearchAppointmentAsync(filter));
     }

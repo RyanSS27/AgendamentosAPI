@@ -1,5 +1,8 @@
+using AgendamentosAPI.Adapters.Controllers.Requests;
 using AgendamentosAPI.Domain.Ports.ServicePorts;
+using AgendamentosAPI.Dtos.Appointments;
 using AgendamentosAPI.Dtos.Customer;
+using AgendamentosAPI.Dtos.Customer.Filters;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgendamentosAPI.Adapters.Controllers;
@@ -46,6 +49,24 @@ public class CustomerController(ICustomerService customerService) : ControllerBa
     {
         await customerService.DeleteCustomerAsync(id);
         return NoContent();
+    }
+    
+    [HttpGet("search")]
+    public async Task<ActionResult<PagedResult<CustomerSummaryOutDto>>> SearchCustomers(
+        [FromQuery] SearchCustomersRequest request)
+    {
+        var filter = new CustomerFilter
+        {
+            Name = request.Name,
+            Cpf = request.Cpf,
+            PhoneNumber = request.PhoneNumber,
+            IsActive = request.IsActive,
+            Page = request.Page,
+            PageSize = request.PageSize
+        };
+
+        var result = await customerService.SearchCustomersAsync(filter);
+        return Ok(result);
     }
 
     [HttpGet("list/{limit:int?}")]

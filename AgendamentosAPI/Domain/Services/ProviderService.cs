@@ -5,7 +5,9 @@ using AgendamentosAPI.Domain.Helpers;
 using AgendamentosAPI.Domain.Ports;
 using AgendamentosAPI.Domain.Ports.RepositoryPorts;
 using AgendamentosAPI.Domain.Ports.ServicePorts;
+using AgendamentosAPI.Dtos.Appointments;
 using AgendamentosAPI.Dtos.ServiceProvider;
+using AgendamentosAPI.Dtos.ServiceProvider.Filters;
 
 namespace AgendamentosAPI.Domain.Services;
 public class ProviderService(
@@ -125,6 +127,20 @@ public class ProviderService(
     {
         var normalizedLimit = PaginationDefaults.NormalizePageSize(limit);
         return await repository.ListProvidersAsync(normalizedLimit);
+    }
+
+    public async Task<PagedResult<ProviderSummaryOutDto>> SearchProvidersAsync(ProviderFilter filter)
+    {
+        var safeFilter = filter with
+        {
+            Name = DataNormalizer.NormalizeTextForSearch(filter.Name),
+            Cpf = DataNormalizer.NormalizeDigitsOrNull(filter.Cpf),
+            Email = DataNormalizer.NormalizeEmailOrNull(filter.Email),
+            Page = PaginationDefaults.NormalizePage(filter.Page),
+            PageSize = PaginationDefaults.NormalizePageSize(filter.PageSize)
+        };
+
+        return await repository.SearchProvidersAsync(safeFilter);
     }
 
     public async Task DeleteProviderAsync(Guid id)

@@ -1,5 +1,8 @@
+using AgendamentosAPI.Adapters.Controllers.Requests;
 using AgendamentosAPI.Domain.Ports.ServicePorts;
+using AgendamentosAPI.Dtos.Appointments;
 using AgendamentosAPI.Dtos.ServiceProvider;
+using AgendamentosAPI.Dtos.ServiceProvider.Filters;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgendamentosAPI.Adapters.Controllers;
@@ -40,18 +43,36 @@ public class ProviderController(IProviderService providerService) : ControllerBa
         var updatedProvider = await providerService.InactivateProviderAsync(id);
         return Ok(updatedProvider);
     }
-
-
-    [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> DeleteProvider(Guid id)
+    
+    [HttpGet("search")]
+    public async Task<ActionResult<PagedResult<ProviderSummaryOutDto>>> SearchProviders(
+        [FromQuery] SearchProvidersRequest request)
     {
-        await providerService.DeleteProviderAsync(id);
-        return NoContent();
+        var filter = new ProviderFilter
+        {
+            Name = request.Name,
+            Cpf = request.Cpf,
+            Email = request.Email,
+            IsActive = request.IsActive,
+            HasExternalCalendar = request.HasExternalCalendar,
+            Page = request.Page,
+            PageSize = request.PageSize
+        };
+
+        var result = await providerService.SearchProvidersAsync(filter);
+        return Ok(result);
     }
 
     [HttpGet("list/{limit:int?}")]
     public async Task<IActionResult> ListProviders(int? limit)
     {
         return Ok(await providerService.ListProvidersAsync(limit));
+    }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> DeleteProvider(Guid id)
+    {
+        await providerService.DeleteProviderAsync(id);
+        return NoContent();
     }
 }

@@ -5,7 +5,9 @@ using AgendamentosAPI.Domain.Helpers;
 using AgendamentosAPI.Domain.Ports;
 using AgendamentosAPI.Domain.Ports.RepositoryPorts;
 using AgendamentosAPI.Domain.Ports.ServicePorts;
+using AgendamentosAPI.Dtos.Appointments;
 using AgendamentosAPI.Dtos.Customer;
+using AgendamentosAPI.Dtos.Customer.Filters;
 
 namespace AgendamentosAPI.Domain.Services;
 
@@ -108,6 +110,20 @@ public class CustomerService(
     {
         var normalizedLimit = PaginationDefaults.NormalizePageSize(limit);
         return await repository.ListCustomersAsync(normalizedLimit);
+    }
+
+    public async Task<PagedResult<CustomerSummaryOutDto>> SearchCustomersAsync(CustomerFilter filter)
+    {
+        var safeFilter = filter with
+        {
+            Name = DataNormalizer.NormalizeTextForSearch(filter.Name),
+            Cpf = DataNormalizer.NormalizeDigitsOrNull(filter.Cpf),
+            PhoneNumber = DataNormalizer.NormalizeDigitsOrNull(filter.PhoneNumber),
+            Page = PaginationDefaults.NormalizePage(filter.Page),
+            PageSize = PaginationDefaults.NormalizePageSize(filter.PageSize)
+        };
+
+        return await repository.SearchCustomersAsync(safeFilter);
     }
 
     public async Task DeleteCustomerAsync(Guid id)
