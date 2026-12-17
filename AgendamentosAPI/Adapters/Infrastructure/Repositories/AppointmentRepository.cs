@@ -1,3 +1,4 @@
+using AgendamentosAPI.Adapters.Infrastructure.Repositories.Common;
 using AgendamentosAPI.Domain.Entities;
 using AgendamentosAPI.Domain.Entities.Enums;
 using AgendamentosAPI.Domain.Helpers;
@@ -63,16 +64,10 @@ public class AppointmentRepository(ApplicationDbContext context) : IAppointmentR
             query = query.Where(a => a.Start <= utcPeriodEnd);
         }
 
-        var totalCount = await query.CountAsync();
+        query = query.OrderBy(a => a.Start);
 
-        var items = await query
-            .OrderBy(a => a.Start)
-            .Skip((filter.Page - 1) * filter.PageSize) // tira 1 para começar do zero
-            .Take(filter.PageSize)
-            .ToListAsync();
-
-        // Aqui ela é traduzida para SQL e executada, com o ToListAsync()
-        return new PagedResult<Appointment>(items, totalCount, filter.Page, filter.PageSize);
+        // Aqui ela é traduzida para SQL e executada no PagedQueryExecutor (CountAsync, Skip com page - 1 para começar do zero, Take e ToListAsync)
+        return await PagedQueryExecutor.ExecuteAsync(query, filter);
     }
 
     public async Task<bool> HasConflictAsync(Guid providerId, Guid customerId, DateTimeOffset start, DateTimeOffset end)
