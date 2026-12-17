@@ -1,0 +1,119 @@
+@startuml
+title Diagrama de Classes de Domínio - AgendamentosAPI
+
+top to bottom direction
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam packageStyle rectangle
+
+package "Domain" {
+
+    package "Entities" {
+        abstract class Person {
+            + Id : Guid
+            + Name : string
+            + Cpf : Cpf
+            + IsActive : bool
+            --
+            + ActiveAccount() : void
+            + InactiveAccount() : void
+        }
+
+        class Customer {
+            + PhoneNumbers : IReadOnlyCollection<string>
+            --
+            + Customer(name: string, cpf: Cpf, phoneNumbers)
+            + UpdateDetails(name: string, cpf: Cpf, phoneNumbers) : void
+        }
+
+        class Provider {
+            + Email : Email
+            + WorkStartTime
+            + WorkEndTime
+            + CalendarId : string?
+            + TimeZoneId : string
+            + HasExternalCalendar : bool
+            --
+            + Provider(name: string, cpf: Cpf, email: Email, workStartTime, workEndTime, calendarId: string?, timeZoneId: string)
+            + UpdateDetails(name: string, cpf: Cpf, email: Email, calendarId: string?, workStartTime, workEndTime, timeZoneId: string) : void
+            + GetTimeZone() : TimeZoneInfo
+            + GetShiftBoundsUtc(date: DateOnly) : (DateTimeOffset, DateTimeOffset)
+            + IsWithinWorkingHours(start: DateTimeOffset, end: DateTimeOffset) : bool
+        }
+
+        class Appointment {
+            - {static} MinAppointmentDurationMinutes : int = 10
+            - {static} MaxAppointmentDurationMinutes : int = 90
+            + Id : Guid
+            + ProviderId : Guid
+            + CustomerId : Guid
+            + ExternalEventId : string?
+            + Start : DateTimeOffset
+            + End : DateTimeOffset
+            + CreatedAt : DateTimeOffset
+            + AppointmentTitle : string
+            + Status : AppointmentStatus
+            + Observations : string?
+            --
+            + Appointment(providerId: Guid, customerId: Guid, start: DateTimeOffset, end: DateTimeOffset, appointmentTitle: string, status: AppointmentStatus = Scheduled, observations: string? = null, utcNow: DateTimeOffset? = null)
+            # Appointment()
+            - {static} ResolveCurrentUtc(utcNow: DateTimeOffset?) : DateTimeOffset
+            - {static} ValidateDatesAndStatus(start: DateTimeOffset, end: DateTimeOffset, status: AppointmentStatus, utcNow: DateTimeOffset) : void
+            + UpdateDetails(appointmentTitle: string, observations: string?) : void
+            + Cancel() : void
+            + Complete(utcNow: DateTimeOffset? = null) : void
+            + LinkExternalEvent(externalId: string) : void
+        }
+    }
+
+    package "Enums" {
+        enum AppointmentStatus {
+            Scheduled
+            Completed
+            Canceled
+        }
+    }
+
+    package "ValueObjects" {
+        class Cpf <<ValueObject>> {
+            + Value : string
+            --
+            + Cpf(value: string)
+        }
+
+        class Email <<ValueObject>> {
+            + Value : string
+            --
+            + Email(value: string)
+        }
+    }
+
+    package "Exceptions" {
+        class DomainException <<Exception>> {
+            + DomainException(message: string)
+        }
+    }
+}
+
+' Herança
+Person <|-- Customer
+Person <|-- Provider
+
+' Composição (Value Objects com ciclo de vida vinculado à entidade)
+Person "1" *-- "1" Cpf : possui
+Provider "1" *-- "1" Email : possui
+
+' Associações (Appointment referencia Provider e Customer apenas por ID)
+Customer "1" <-- "0..*" Appointment : referencia (CustomerId)
+Provider "1" <-- "0..*" Appointment : referencia (ProviderId)
+Appointment --> "1" AppointmentStatus : status
+
+' Dependências de validação de domínio
+Appointment ..> DomainException : <<throws>>
+Customer ..> DomainException : <<throws>>
+Provider ..> DomainException : <<throws>>
+Cpf ..> DomainException : <<throws>>
+Email ..> DomainException : <<throws>>
+
+@enduml
+
